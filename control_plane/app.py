@@ -525,6 +525,8 @@ def create_app(
 
     ui_dir = Path(os.environ.get("CONTROL_PLANE_UI_DIR") or Path(__file__).resolve().parents[1] / "App" / "ui" / "dist")
     guide_html = ui_dir / "guide.html"
+    docs_html = ui_dir / "docs.html"
+    catalog_json = Path(__file__).resolve().parents[1] / "Docs" / "public" / "catalog.json"
     assets = ui_dir / "assets"
     if assets.is_dir():
         app.mount("/assets", StaticFiles(directory=assets), name="guide-assets")
@@ -534,6 +536,25 @@ def create_app(
         if guide_html.is_file():
             return FileResponse(guide_html)
         raise HTTPException(404, "Guide UI is not built.")
+
+    @app.get("/guide.html")
+    def guide_page() -> FileResponse:
+        if guide_html.is_file():
+            return FileResponse(guide_html)
+        raise HTTPException(404, "Guide UI is not built.")
+
+    @app.get("/docs")
+    @app.get("/docs.html")
+    def docs_page() -> FileResponse:
+        if docs_html.is_file():
+            return FileResponse(docs_html)
+        raise HTTPException(404, "Docs UI is not built.")
+
+    @app.get("/docs-catalog.json")
+    def docs_catalog() -> FileResponse:
+        if catalog_json.is_file():
+            return FileResponse(catalog_json, media_type="application/json")
+        raise HTTPException(404, "Documentation catalog is missing.")
 
     if start_scheduler:
         threading.Thread(target=_scheduler_loop, args=(db, factory), daemon=True).start()

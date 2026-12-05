@@ -2,6 +2,11 @@
 #   fly apps create pona-flow-guide
 #   fly volumes create guide_data --region iad --size 1 -a pona-flow-guide
 #   fly deploy -c fly.control-plane.toml
+#
+# The guide chat needs a model key (the docs page works without one):
+#   fly secrets set PONA_FLOW_CHAT_API_KEY=... -a pona-flow-guide
+# Optional: PONA_FLOW_CHAT_PROVIDER (openai|anthropic|gemini),
+# PONA_FLOW_CHAT_MODEL, PONA_FLOW_CHAT_BASE_URL.
 
 app = "pona-flow-guide"
 primary_region = "iad"
