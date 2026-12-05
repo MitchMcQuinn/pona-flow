@@ -3767,3 +3767,30 @@ body.layoutResizing .layoutResizable.layoutChat.layoutMode-tablet.layoutColumnSl
   gap: 12px;
   max-width: 420px;
 }
+
+.chatModelSetup {
+  flex: 0 0 auto;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  margin: 0 12px 12px;
+  padding: 14px 14px 16px;
+  border: 1px solid var(--border);
+  max-width: 440px;
+}
+
+.chatModelSetup h2 {
+  margin: 0;
+  font-size: 1.05rem;
+  letter-spacing: -0.02em;
+  text-transform: lowercase;
+}
+
+.chatModelSetup .canvasField {
+  margin: 0;
+}
+
+.chatModelSetup .btnPrimary {
+  align-self: flex-start;
+  margin-top: 4px;
+}

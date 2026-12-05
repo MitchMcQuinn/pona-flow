@@ -4,6 +4,7 @@ import {
   addChatStackItem,
   ChatRequestError,
   confirmChatPlan,
+  fetchChatModel,
   fetchChatThread,
   fetchChatThreads,
   rejectChatBatch,
@@ -36,6 +37,7 @@ export function useChatSession({ spaceId, onApplied, onSpaceCreated }: Options) 
   const [streaming, setStreaming] = useState(false);
   const [batchBusy, setBatchBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [needsModelSetup, setNeedsModelSetup] = useState(false);
   const [turnStatus, setTurnStatus] = useState<"idle" | "running">("idle");
   const [insight, setInsight] = useState<InsightRequest | null>(null);
   const threadIdRef = useRef<string | null>(null);
@@ -91,6 +93,7 @@ export function useChatSession({ spaceId, onApplied, onSpaceCreated }: Options) 
     setQueued(null);
     setDraft("");
     setError(null);
+    setNeedsModelSetup(false);
     setTurnStatus("idle");
     if (spaceId && composerFocusedRef.current) warmSession();
     if (!spaceId) {
@@ -104,6 +107,14 @@ export function useChatSession({ spaceId, onApplied, onSpaceCreated }: Options) 
       })
       .catch(() => {
         if (!cancelled) setThreads([]);
+      });
+    fetchChatModel(spaceId)
+      .then((model) => {
+        if (!cancelled) setNeedsModelSetup(model.ready === false);
+      })
+      .catch(() => {
+        // Keep the composer; a send will surface the real error.
+        if (!cancelled) setNeedsModelSetup(false);
       });
     return () => {
       cancelled = true;
@@ -189,7 +200,9 @@ export function useChatSession({ spaceId, onApplied, onSpaceCreated }: Options) 
             });
             if (event.event === "canvas" && !isInsightKind(item.kind)) setActiveStackId(item.id);
           } else if (event.event === "error") {
-            setError(event.data.message);
+            const message = event.data.message;
+            setError(message);
+            if (/not configured/i.test(message)) setNeedsModelSetup(true);
           }
         });
         if (threadIdRef.current) {
@@ -202,11 +215,15 @@ export function useChatSession({ spaceId, onApplied, onSpaceCreated }: Options) 
           current.filter((message) => message.id !== localUser?.id && message.id !== localAssistantId)
         );
         if (options?.hidden) {
-          setError(caught instanceof Error ? caught.message : "Chat request failed");
+          const message = caught instanceof Error ? caught.message : "Chat request failed";
+          setError(message);
+          if (/not configured/i.test(message)) setNeedsModelSetup(true);
         } else if (caught instanceof ChatRequestError && caught.status === 409 && caught.message === "batch_pending") {
           setQueued(content);
         } else {
-          setError(caught instanceof Error ? caught.message : "Chat request failed");
+          const message = caught instanceof Error ? caught.message : "Chat request failed";
+          setError(message);
+          if (/not configured/i.test(message)) setNeedsModelSetup(true);
           setDraft(content);
         }
       } finally {
@@ -215,6 +232,11 @@ export function useChatSession({ spaceId, onApplied, onSpaceCreated }: Options) 
     },
     [applyThread, pending, reloadThreads, spaceId, streaming]
   );
+
+  function markModelReady() {
+    setNeedsModelSetup(false);
+    setError(null);
+  }
 
   function noteComposerFocus(focused: boolean) {
     composerFocusedRef.current = focused;
@@ -485,6 +507,8 @@ export function useChatSession({ spaceId, onApplied, onSpaceCreated }: Options) 
     closeInsight,
     batchBusy,
     error,
+    needsModelSetup,
+    markModelReady,
     pending,
     send,
     openThread,

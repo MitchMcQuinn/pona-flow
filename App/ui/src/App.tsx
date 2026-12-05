@@ -798,6 +798,10 @@ export default function App() {
               onReject={() => void chat.reject()}
               acceptBlocked={chat.acceptBlocked}
               onClearQueue={() => chat.setQueued(null)}
+              needsModelSetup={chat.needsModelSetup}
+              spaceId={state.spaceId}
+              canManageModel={Boolean(state.permissions?.manageSpace || state.me?.isSuperadmin)}
+              onModelReady={chat.markModelReady}
             />
           ) : (
           <NavigationPanel
