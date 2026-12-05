@@ -40,6 +40,21 @@ def platform_configured() -> bool:
     return bool((os.environ.get("PONA_FLOW_CHAT_API_KEY") or "").strip())
 
 
+_SETUP_HINT = (
+    "Chat model is not configured. Add a provider API key in chat "
+    "(or under space settings → chat)."
+)
+
+
+def model_ready(space_id: str, role: str = "planner") -> bool:
+    """True when this space can start a chat turn for ``role``."""
+    try:
+        resolve_model(space_id, role)
+    except ValueError:
+        return False
+    return True
+
+
 def resolve_model(space_id: str, role: str = "planner") -> tuple[dict[str, Any], str]:
     """Return ``(request config, api key)`` for this space, or raise ValueError.
 
@@ -56,10 +71,7 @@ def resolve_model(space_id: str, role: str = "planner") -> tuple[dict[str, Any],
     if provider == "platform":
         key = (os.environ.get("PONA_FLOW_CHAT_API_KEY") or "").strip()
         if not key:
-            raise ValueError(
-                "Chat model is not configured. A space admin can set it in classic "
-                "mode, under space settings."
-            )
+            raise ValueError(_SETUP_HINT)
         upstream = (os.environ.get("PONA_FLOW_CHAT_PROVIDER") or "openai").strip().lower()
         if upstream not in ("openai", "anthropic", "gemini", "openai_compatible"):
             upstream = "openai"
@@ -78,8 +90,8 @@ def resolve_model(space_id: str, role: str = "planner") -> tuple[dict[str, Any],
         config_id = cfg["local_llm_config_id"]
         if not config_id:
             raise ValueError(
-                "Local chat needs a local-llm-server config id. A space admin can "
-                "set it in classic mode, under space settings."
+                "Local chat needs a local-llm-server config id. Add it in chat "
+                "(or under space settings → chat)."
             )
         return (
             {
@@ -94,14 +106,12 @@ def resolve_model(space_id: str, role: str = "planner") -> tuple[dict[str, Any],
     name = cfg["credential_name"]
     if not name:
         raise ValueError(
-            f"The {provider} chat model needs a space credential. A space admin can "
-            "set it in classic mode, under space settings."
+            f"The {provider} chat model needs a space credential. {_SETUP_HINT}"
         )
     key = credentials.resolve(space_id, name)
     if not key:
         raise ValueError(
-            f"Credential {name} has no value. A space admin can set it in classic "
-            "mode, under space settings."
+            f"Credential {name} has no value. {_SETUP_HINT}"
         )
     model = cfg["model"] or _DEFAULT_MODELS.get(provider, "")
     return (

@@ -410,6 +410,7 @@ def read_chat_model(space_id: str, principal: Principal = Depends(auth.current_p
     auth.require_space_access(principal, space_id)
     cfg = chat_store.get_chat_model(space_id)
     cfg["platform_configured"] = chat_models.platform_configured()
+    cfg["ready"] = chat_models.model_ready(space_id, "planner")
     return cfg
 
 
@@ -455,4 +456,5 @@ async def write_chat_model(
     except ValueError as exc:
         raise bad_request(str(exc))
     cfg["platform_configured"] = chat_models.platform_configured()
+    cfg["ready"] = chat_models.model_ready(space_id, "planner")
     return cfg
