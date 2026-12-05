@@ -207,6 +207,33 @@ export async function factoryResetInstance(): Promise<{ setupRequired: boolean }
   return { setupRequired: Boolean(data.setup_required) };
 }
 
+/** Download catalog + local graph for an instance admin (Hosted Basic / local Neo4j). */
+export async function downloadInstanceExport(): Promise<void> {
+  const response = await fetch("/api/instance/export");
+  if (!response.ok) {
+    const data = (await response.json().catch(() => ({}))) as { detail?: string; error?: string };
+    throw new Error(
+      typeof data.detail === "string"
+        ? data.detail
+        : typeof data.error === "string"
+          ? data.error
+          : "Failed to download instance export"
+    );
+  }
+  const blob = await response.blob();
+  const header = response.headers.get("Content-Disposition") || "";
+  const match = /filename="([^"]+)"/i.exec(header);
+  const filename = match?.[1] || "pona-flow-export.tar.gz";
+  const url = URL.createObjectURL(blob);
+  const anchor = document.createElement("a");
+  anchor.href = url;
+  anchor.download = filename;
+  document.body.appendChild(anchor);
+  anchor.click();
+  anchor.remove();
+  URL.revokeObjectURL(url);
+}
+
 export interface SchemaDeleteRef {
   id: string;
   name: string;
