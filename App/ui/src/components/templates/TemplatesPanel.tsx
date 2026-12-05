@@ -546,8 +546,9 @@ export function TemplatesPanel({ spaceId }: TemplatesPanelProps) {
 
       {priorRun ? (
         <p className="builderCheckMsg">
-          a previous import of this template was interrupted ({priorRun.applied}/
-          {priorRun.total} applied, status {priorRun.status}). importing again resumes it.
+          {priorRun.status === "failed" && priorRun.applied === 0
+            ? "a previous import of this template failed before writing. fix any remaps below and import again; the plan will be rebuilt."
+            : `a previous import of this template was interrupted (${priorRun.applied}/${priorRun.total} applied, status ${priorRun.status}). importing again resumes it.`}
         </p>
       ) : null}
 

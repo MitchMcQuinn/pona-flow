@@ -42,6 +42,7 @@ from .templates_import import (  # noqa: F401
     _collect_ids,
     _execute_statement,
     _materialize_plan,
+    _reuse_persisted_plan,
     _rewrite_json,
     _rewrite_text,
     _suggest_name,
