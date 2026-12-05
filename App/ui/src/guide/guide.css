@@ -174,7 +174,7 @@
   .guideStage {
     display: grid;
     grid-template-columns: minmax(300px, 440px) var(--column-divider-track) minmax(0, 1fr);
-    grid-template-rows: auto minmax(0, 1fr) auto;
+    grid-template-rows: auto minmax(0, 1fr) auto auto;
     column-gap: calc(var(--column-divider-gutter) * 2);
     align-items: stretch;
     padding: 12px;
@@ -186,7 +186,7 @@
 
   .guideFace {
     grid-column: 3;
-    grid-row: 1 / span 3;
+    grid-row: 1 / span 4;
     flex: none;
     height: auto;
     min-height: 0;
@@ -195,7 +195,7 @@
   .guideDivider {
     display: block;
     grid-column: 2;
-    grid-row: 1 / span 3;
+    grid-row: 1 / span 4;
     position: relative;
     min-height: 0;
   }
@@ -228,6 +228,12 @@
     padding: 4px 8px 12px;
   }
 
+  .guideFooter {
+    grid-column: 1;
+    grid-row: 4;
+    padding: 0 8px 4px;
+  }
+
   .guideShell .chatComposer {
     grid-column: 1;
     grid-row: 3;
@@ -237,6 +243,26 @@
   .guideShell .chatComposer textarea {
     resize: vertical;
   }
+}
+
+.guideFooter {
+  flex: 0 0 auto;
+  padding: 4px 20px 10px;
+  text-align: right;
+  font-size: 12px;
+  letter-spacing: 0.04em;
+  opacity: 0.38;
+}
+
+.guideFooter a {
+  color: inherit;
+  text-decoration: none;
+}
+
+.guideFooter a:hover,
+.guideFooter a:focus-visible {
+  opacity: 1;
+  text-decoration: underline;
 }
 
 .guideWizard {

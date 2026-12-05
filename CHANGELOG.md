@@ -7,6 +7,14 @@ versions follow [Semantic Versioning](https://semver.org/).
 
 ### Added
 
+- **Public docs on the guide site.** Visitor-facing pages live in `Docs/public/` as a
+  small topic graph (each topic is a record; `related` is the walk to neighbors). The
+  GitHub Pages / control-plane site serves them at `docs.html`, linked from a small
+  **docs** footer on the guide. The guide model looks those topics up, searches them, and
+  follows related links instead of stuffing operator markdown into the prompt. It is
+  instructed to say when a wiki, spreadsheet, workflow tool, or RAG index is a better fit,
+  and to send people to **Get started** when a graph workspace is the right next step.
+  Operator, contributor, and API docs stay in `Docs/` and `public-docs/`.
 - **Update locally** in Settings → Update. A Docker Compose install pulls and restarts
   the app container from that menu (a small updater service in `docker-compose.yml`
   does the pull). A source checkout fast-forwards to the tracked branch and restarts.

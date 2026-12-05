@@ -1,0 +1,163 @@
+.docsShell {
+  background: #000;
+  color: #fff;
+}
+
+.docsEyebrow {
+  margin-left: 10px;
+  font-size: 12px;
+  letter-spacing: 0.08em;
+  text-transform: lowercase;
+  opacity: 0.45;
+}
+
+.docsHome {
+  color: inherit;
+  text-decoration: none;
+  opacity: 0.7;
+}
+
+.docsHome:hover,
+.docsHome:focus-visible {
+  opacity: 1;
+  text-decoration: underline;
+}
+
+.docsStage {
+  flex: 1 1 auto;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+
+.docsNav {
+  flex: 0 0 auto;
+  display: flex;
+  gap: 8px;
+  overflow-x: auto;
+  padding: 12px 16px 0;
+}
+
+.docsNavItem {
+  flex: 0 0 auto;
+  max-width: 220px;
+  padding: 8px 10px;
+  border: 1px solid rgba(255, 255, 255, 0.18);
+  background: transparent;
+  color: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.docsNavItem small {
+  display: none;
+}
+
+.docsNavItem-active {
+  border-color: #fff;
+}
+
+.docsArticle {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow: auto;
+  padding: 20px 20px 48px;
+  max-width: 720px;
+}
+
+.docsArticle h1 {
+  margin: 0 0 8px;
+  font-size: clamp(28px, 5vw, 42px);
+  letter-spacing: -0.04em;
+}
+
+.docsLead {
+  margin: 0 0 18px;
+  color: var(--muted);
+}
+
+.docsBody .markdown p,
+.docsBody .markdown ul,
+.docsBody .markdown ol {
+  margin: 0 0 0.9em;
+  white-space: normal;
+}
+
+.docsBody .markdown h3,
+.docsBody .markdown h4 {
+  margin: 1.2em 0 0.4em;
+  font-size: 1.05em;
+}
+
+.docsRelated {
+  margin: 28px 0 0;
+  padding-top: 16px;
+  border-top: 1px solid rgba(255, 255, 255, 0.18);
+}
+
+.docsRelated h2 {
+  margin: 0 0 8px;
+  font-size: 14px;
+  letter-spacing: 0.06em;
+  text-transform: lowercase;
+  opacity: 0.6;
+}
+
+.docsRelated ul {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.docsRelated button {
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: inherit;
+  text-decoration: underline;
+  cursor: pointer;
+}
+
+.docsCta {
+  margin: 28px 0 0;
+  opacity: 0.8;
+}
+
+.docsCta a {
+  color: inherit;
+}
+
+@media (min-width: 900px) {
+  .docsStage {
+    display: grid;
+    grid-template-columns: minmax(220px, 280px) minmax(0, 1fr);
+    align-items: stretch;
+  }
+
+  .docsNav {
+    display: block;
+    overflow: auto;
+    padding: 20px 12px 32px 20px;
+    border-right: 1px solid rgba(255, 255, 255, 0.14);
+  }
+
+  .docsNavItem {
+    display: block;
+    max-width: none;
+    width: 100%;
+    margin: 0 0 8px;
+  }
+
+  .docsNavItem small {
+    display: block;
+    margin-top: 4px;
+    color: var(--muted);
+    font-size: 12px;
+    font-weight: 400;
+  }
+
+  .docsArticle {
+    padding: 28px 36px 64px;
+  }
+}
