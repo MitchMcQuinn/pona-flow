@@ -31,6 +31,12 @@ For each `sqlite_database_path_key` / `neo4j_uri_key`, resolve the env var (empt
 
 ## 2. Backup
 
+Instance admins can also use **Download instance** in space settings. That builds
+`pona-flow-export.tar.gz` (catalog, per-space SQLite, and a local graph dump / store
+copy / live Bolt export). Prefer a rehearsed host backup below when you operate the
+box yourself; the in-app download is for moving Hosted Basic data or a quick local
+snapshot.
+
 Pick a dated directory, e.g. `/var/backups/pona-flow/$(date -u +%Y%m%dT%H%M%SZ)`.
 
 **SQLite** (catalog and every distinct space path):

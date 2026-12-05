@@ -7,6 +7,12 @@ versions follow [Semantic Versioning](https://semver.org/).
 
 ### Added
 
+- **Download instance** in space settings (instance admin). Downloads a
+  `pona-flow-export.tar.gz` with the catalog, each space's SQLite payloads, and the
+  local graph: a `neo4j-admin` dump when it works, otherwise an on-disk store copy, and
+  if neither is available a live Bolt export (`graph/nodes.jsonl` and
+  `graph/relationships.jsonl`) so Hosted Basic can still leave with the graph while Neo4j
+  is running. Remote Aura graphs stay out of this archive — use the Aura console.
 - **Update locally** in Settings → Update. A Docker Compose install pulls and restarts
   the app container from that menu (a small updater service in `docker-compose.yml`
   does the pull). A source checkout fast-forwards to the tracked branch and restarts.

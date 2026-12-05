@@ -20,11 +20,13 @@ def export_instance(_principal: Principal = Depends(auth.require_instance_admin)
     uri = (os.environ.get("NEO4J_URI") or "").strip()
     data_dir = Path(os.environ.get("PONA_FLOW_DATA_DIR") or config.data_dir())
     neo4j_data = data_dir / "neo4j" / "data"
+    catalog = config.catalog_sqlite_path()
     try:
         payload = instance_export.build_export(
-            config.catalog_sqlite_path(),
+            catalog,
             uri,
             neo4j_data if neo4j_data.is_dir() else None,
+            space_sqlite_paths=instance_export.space_sqlite_map(catalog),
         )
     except ValueError as exc:
         raise HTTPException(400, str(exc)) from exc
