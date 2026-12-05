@@ -320,6 +320,47 @@ check(
 )
 check("resolver collects credential slot", "API_KEY" in resolved["credential_names"])
 
+# --- _reuse_persisted_plan ---------------------------------------------------------------
+check("no row does not reuse", templates._reuse_persisted_plan(None) is False)
+check(
+    "empty plan does not reuse",
+    templates._reuse_persisted_plan({"status": "failed", "plan": {}, "progress": {"applied": 0}})
+    is False,
+)
+check(
+    "failed validation rebuilds so remaps apply",
+    templates._reuse_persisted_plan(
+        {
+            "status": "failed",
+            "plan": {"statements": [{"op": "x"}]},
+            "progress": {"applied": 0},
+        }
+    )
+    is False,
+)
+check(
+    "failed mid-apply keeps the plan",
+    templates._reuse_persisted_plan(
+        {
+            "status": "failed",
+            "plan": {"statements": [{"op": "x"}]},
+            "progress": {"applied": 3},
+        }
+    )
+    is True,
+)
+check(
+    "applying resumes the same plan",
+    templates._reuse_persisted_plan(
+        {
+            "status": "applying",
+            "plan": {"statements": [{"op": "x"}]},
+            "progress": {"applied": 1},
+        }
+    )
+    is True,
+)
+
 print()
 if failures:
     print(f"{len(failures)} check(s) failed: {failures}")

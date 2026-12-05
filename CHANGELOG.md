@@ -5,6 +5,13 @@ versions follow [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Fixed
+
+- **Template import remaps after a failed validation.** A plan that failed before any
+  write is rebuilt on the next import, so renamed labels / sequences / regex are honored
+  without minting a new `template_id`. Mid-apply resumes still keep the stored plan so
+  regenerated ids stay stable.
+
 ### Added
 
 - **Update locally** in Settings → Update. A Docker Compose install pulls and restarts

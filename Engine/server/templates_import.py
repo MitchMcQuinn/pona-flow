@@ -11,8 +11,10 @@ Import is conflict-aware and idempotent:
   the fresh ids and name remaps already baked in), persists it in the catalog
   ``template_imports`` row keyed by the template id, validates the whole plan against the
   current graph, then executes statement-by-statement recording progress. Because the plan's
-  ids are fixed once persisted and every statement is an idempotent MERGE/upsert, an
-  interrupted import can be resumed (or simply re-run) without creating duplicates.
+  ids are fixed once execution starts and every statement is an idempotent MERGE/upsert, an
+  interrupted import can be resumed (or simply re-run) without creating duplicates. A plan
+  that failed validation before any write is rebuilt on the next attempt so new remaps are
+  honored without requiring a new template id.
 
 The runner only ever writes through ``graph.run_cypher_for_space`` (the same path used by
 package execution) and the catalog/per-space SQLite writers — it never opens an ad-hoc
@@ -778,6 +780,25 @@ def _finalize_space_metadata(space_id: str, plan: dict[str, Any]) -> None:
             pass
 
 
+def _reuse_persisted_plan(existing: dict[str, Any] | None) -> bool:
+    """True when the stored plan must be kept so regenerated ids stay stable.
+
+    A failed validation (``status=failed``, nothing applied) is rebuilt so the
+    operator can supply remaps and retry without minting a new ``template_id``.
+    Once any statement has run, the plan is fixed for resume.
+    """
+    if not existing:
+        return False
+    plan = existing.get("plan") or {}
+    if not plan.get("statements"):
+        return False
+    progress = existing.get("progress") or {}
+    applied = int(progress.get("applied") or 0)
+    if existing.get("status") == "failed" and applied == 0:
+        return False
+    return True
+
+
 def apply_import(
     space_id: str, template: dict[str, Any], remaps: Any = None
 ) -> dict[str, Any]:
@@ -785,6 +806,8 @@ def apply_import(
 
     The resolved plan is persisted under the template id before any write, so a re-run
     skips already-applied statements (and every statement is a MERGE/upsert besides).
+    Remaps are applied when the plan is (re)built — including after a validation failure
+    that wrote nothing — and are ignored only when resuming a plan that already started.
     """
     sid = (space_id or "").strip()
     if not sid:
@@ -804,8 +827,9 @@ def apply_import(
             "resumed": True,
         }
 
-    # Reuse the persisted plan on resume so regenerated ids stay stable; otherwise build it.
-    if existing and (existing.get("plan") or {}).get("statements"):
+    # Reuse the persisted plan on resume so regenerated ids stay stable; rebuild after
+    # a validation failure (nothing applied) so remaps from this request are honored.
+    if _reuse_persisted_plan(existing):
         plan = existing["plan"]
         progress = existing.get("progress") or {}
         applied_index = int(progress.get("applied") or 0)
