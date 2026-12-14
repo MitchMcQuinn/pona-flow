@@ -301,15 +301,54 @@ journal, the rebuild keeps the earlier one and marks the later one `duplicate` o
 Fixes to the shared tools (`tools/`, `run.py`, `track.py`) do conflict if two personas
 make them at once. Keep them small, and pull before changing one.
 
+## Secret values
+
+This environment registers some configuration as secrets, the API keys but also the chat
+provider, the embedding provider and the embedding model, and its commit hook refuses any
+commit whose added lines contain one of those values. It compares without regard to case
+and as a plain substring, so a provider name inside a URL or a longer word counts.
+
+`sanitize()` in `track.py` masks the same way. It takes the names from the
+`CLOUD_AGENT_*_SECRET_NAMES` variables (values under 4 characters are skipped, as the hook
+skips them) and replaces each value with the name of its variable in square brackets:
+
+```
+the [PONA_FLOW_CHAT_PROVIDER] provider answered 500 for model [PONA_FLOW_EMBED_MODEL]
+```
+
+The placeholder names the variable so the evidence stays readable: the reader sees which
+configured value stood there, and anyone with the environment can put it back. Two
+variables that hold the same value share the placeholder of the first by name.
+
+It is applied to every journal row when written and again when read (so the ledger and
+the report are clean even from an older row), to the report text, to `ctx.write_artifact()`
+(text and file name), to artifact directory and screenshot names, to the runner's and the
+tools' console output, and, after each run, to any other text file the run left in its
+artifact directory. Screenshots are images and are not read; do not screenshot a screen
+that shows a key.
+
+```bash
+python3 qa-harness/track.py secrets list                          # the variables that are masked
+python3 qa-harness/track.py secrets check                         # journals, artifacts and report
+python3 qa-harness/track.py secrets check --staged -- qa-harness  # what a commit would add
+python3 qa-harness/track.py secrets scrub --persona agency-owner  # mask rows and artifacts in place
+```
+
+`sync.sh` runs the staged check before each of its commits and stops, naming the file,
+the line and the variable, never the value. Rows written before this masking existed are
+fixed with `secrets scrub`. In a scenario's own source, read the value from the
+environment instead of writing it. The commit hook is never bypassed.
+
 ## Safety
 
 - Local only. The clients, the browser and the Neo4j reader refuse non-loopback addresses,
   and `stack.sh fresh` refuses to wipe an instance that has a non-local Neo4j configured.
 - `stack.sh fresh` (and `run.sh --fresh`) deletes every node in the local Neo4j and every
   row in the local `data.db`. It is for a QA machine.
-- Secrets are never written down: passwords are left out of step traces, agent keys and
-  session tokens are masked in everything the ledger stores, and model credentials are not
-  passed to the authoring MCP process. The QA admin's password lives in `.state/`, which
+- Secrets are never written down: passwords are left out of step traces, agent keys,
+  session tokens and every injected secret value are masked in everything the harness
+  stores (see "Secret values"), and model credentials are not passed to the authoring MCP
+  process. The QA admin's password lives in `.state/`, which
   is git-ignored.
 - The harness changes no product code. It does write QA data (spaces `QA_SMOKE`,
   `QA_OTHER`, fixture sequences, tickets) into the local instance.
