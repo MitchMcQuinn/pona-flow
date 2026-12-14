@@ -1,0 +1,16 @@
+reg.isolation.graph-data: FAIL
+an agent key of QA_OTHER read the record 'secret of QA_SMOKE T154000Z-d45a' that was written in QA_SMOKE
+
+Scenario reg.isolation.graph-data (qa-harness/scenarios/regressions/r01_isolation.py)
+Re-run: qa-harness/run.sh --only 'reg.isolation.graph-data'
+Steps taken:
+1. use the runtime fixtures q33d489_* in QA_SMOKE (authored by build_fixtures() in qa-harness/tools/fuzz_runtime.py)
+2. [admin] POST /api/spaces/QA_SMOKE/sequences/ID_e7a6209192c4457b89a1b6254670a09d/run body={"params": {"title": "secret of QA_SMOKE T154000Z-d45a"}} -> 200 in 47 ms
+3. [admin] GET /api/spaces -> 200 in 3 ms
+4. [authoring-mcp] list_schemas({"space_id": "QA_OTHER"}) -> ok
+5. [authoring-mcp] create_operation({"space_id": "QA_OTHER", "name": "q1a10d3_peek", "operation": "read", "node_label": "INSTANCE", "attributive_label": "q33d489_ticket", "return_items": [{"expression": "q33d489_ticket.title", "alias": "peeked_title"}], "group_title": "QA harness", "add_as_sequence": true, "where": [{"property_key": "title", "operator": "=", "value": "secret of QA_SMOKE T154000Z-d45a"}]}) -> ok
+6. [admin] POST /api/spaces/QA_OTHER/agent-keys body={"name": "qa-reader"} -> 200 in 6 ms
+7. [agent:qa-reader@QA_OTHER] POST /api/spaces/QA_OTHER/sequences/ID_9014a3d5e03a44d2bf6b61ecaa977e8f/run body={"params": {}} -> 200 in 39 ms
+
+--- detail ---
+{"status":"inactive","state_id":"ID_a59df608708a4a85a2feabff78cc26dd","resolved":{"peeked_title":"secret of QA_SMOKE T154000Z-d45a","ok":true},"executed":[{"step_id":"ID_50bc44a383ba4a71a85420a5009957e3","query_id":"ID_7714bbb344764d0a97fb44d9b5cb0d72","endpoint":""}],"final_result":{"kind":"table","columns":["peeked_title"],"rows":[{"peeked_title":"secret of QA_SMOKE T154000Z-d45a"}]}}

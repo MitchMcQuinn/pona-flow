@@ -1,0 +1,13 @@
+# Local, per-machine state: the QA virtualenv and the QA admin's credentials
+.venv/
+.state/
+__pycache__/
+*.pyc
+
+# Journal write lock and scratch output
+journal/.lock
+artifacts/adhoc/
+
+# The repo root ignores *.db; the ledger is a deliverable, so keep it tracked.
+!qa_ledger.db
+qa_ledger.db-journal

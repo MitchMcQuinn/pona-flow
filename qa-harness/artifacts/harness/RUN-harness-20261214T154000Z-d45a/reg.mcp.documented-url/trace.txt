@@ -1,0 +1,11 @@
+reg.mcp.documented-url: FAIL
+POST /api/spaces/QA_SMOKE/mcp answered HTTP 307 (Location: http://127.0.0.1:8765/api/spaces/QA_SMOKE/mcp/) instead of the tool list
+
+Scenario reg.mcp.documented-url (qa-harness/scenarios/regressions/r02_mcp.py)
+Re-run: qa-harness/run.sh --only 'reg.mcp.documented-url'
+Steps taken:
+1. [admin] POST /api/spaces/QA_SMOKE/agent-keys body={"name": "qa-doc-url"} -> 200 in 7 ms
+2. [agent:qa-doc-url@QA_SMOKE] POST /api/spaces/QA_SMOKE/mcp body={"jsonrpc": "2.0", "method": "tools/list", "params": {}, "id": 1} -> 307 in 2 ms
+
+--- detail ---
+

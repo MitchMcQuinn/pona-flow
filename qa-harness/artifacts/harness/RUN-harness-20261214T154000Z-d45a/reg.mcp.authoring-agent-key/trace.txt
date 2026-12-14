@@ -1,0 +1,22 @@
+reg.mcp.authoring-agent-key: FAIL
+list_spaces -> '{\n  "ok": false,\n  "error": "Not signed in."\n}'; describe_space -> '{\n  "ok": false,\n  "error": "Not signed in."\n}'
+
+Scenario reg.mcp.authoring-agent-key (qa-harness/scenarios/regressions/r02_mcp.py)
+Re-run: qa-harness/run.sh --only 'reg.mcp.authoring-agent-key'
+Steps taken:
+1. [admin] POST /api/spaces/QA_SMOKE/agent-keys body={"name": "qa-authoring-stock"} -> 200 in 8 ms
+2. [authoring-mcp] list_spaces({}) -> ERROR {
+  "ok": false,
+  "error": "Not signed in."
+}
+3. [authoring-mcp] describe_space({"space_id": "QA_SMOKE"}) -> ERROR {
+  "ok": false,
+  "error": "Not signed in."
+}
+4. [admin] DELETE /api/spaces/QA_SMOKE/agent-keys/ID_e9b13b0c1b414de3b9844b1cd6127846 -> 200 in 9 ms
+
+--- detail ---
+{
+  "list_spaces": "{\n  \"ok\": false,\n  \"error\": \"Not signed in.\"\n}",
+  "describe_space": "{\n  \"ok\": false,\n  \"error\": \"Not signed in.\"\n}"
+}
