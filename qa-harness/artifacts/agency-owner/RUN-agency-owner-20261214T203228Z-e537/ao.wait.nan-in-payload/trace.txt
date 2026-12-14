@@ -1,0 +1,32 @@
+ao.wait.nan-in-payload: FAIL
+4 problem(s): NaN: the run's status now answers HTTP 500; NaN: the space's audit log now answers HTTP 500; 1e999: the run's status now answers HTTP 500; 1e999: the space's audit log now answers HTTP 500
+
+Scenario ao.wait.nan-in-payload (qa-harness/scenarios/agency-owner/a02_adversarial.py)
+Re-run: qa-harness/run.sh --only 'ao.wait.nan-in-payload'
+Steps taken:
+1. use the agency fixtures (two client spaces, one Member user each; see scenarios/agency-owner/_agency.py)
+2. [admin] GET /api/sequence/in-flight?space_id=AO_CLIENT_ACME -> 200 in 3 ms
+3. [admin] GET /api/audit-log?space_id=AO_CLIENT_ACME&limit=3 -> 200 in 3 ms
+4. [admin] POST /api/spaces/AO_CLIENT_ACME/sequences/ID_7c7c881f82a24a13b42acd2ae87b998f/run body={"params": {"post": "nan-102c13"}} -> 200 in 25 ms
+5. [client] POST /api/hooks/<inbound token of event 'a8c7949 client sign-off'> (application/json) body='{"decision": NaN}' -> 200 {"status":"accepted","ran":[],"failed":[]}
+6. [admin] GET /api/sequence/status query={"state_id": "ID_99f25d8b67d84b7e870b672adf592ad3"} -> 500 in 6 ms response=Internal Server Error
+7. [admin] GET /api/audit-log?space_id=AO_CLIENT_ACME&limit=3 -> transport error: ReadError('[Errno 104] Connection reset by peer')
+8. [admin] GET /api/audit-log?space_id=AO_CLIENT_ACME&limit=3 -> 500 in 4 ms response=Internal Server Error
+9. [admin] POST /api/spaces/AO_CLIENT_ACME/sequences/ID_7c7c881f82a24a13b42acd2ae87b998f/run -> transport error: ReadError('[Errno 104] Connection reset by peer')
+10. [admin] POST /api/spaces/AO_CLIENT_ACME/sequences/ID_7c7c881f82a24a13b42acd2ae87b998f/run body={"params": {"post": "nan-35ec3f"}} -> 200 in 30 ms
+11. [client] POST /api/hooks/<inbound token of event 'a8c7949 client sign-off'> (application/json) body='{"decision": 1e999}' -> 200 {"status":"accepted","ran":[],"failed":[]}
+12. [admin] GET /api/sequence/status query={"state_id": "ID_1466be3b4d3e4ce99b3462dd14fc7251"} -> 500 in 3 ms response=Internal Server Error
+13. [admin] GET /api/audit-log?space_id=AO_CLIENT_ACME&limit=3 -> transport error: ReadError('[Errno 104] Connection reset by peer')
+14. [admin] GET /api/audit-log?space_id=AO_CLIENT_ACME&limit=3 -> 500 in 6 ms response=Internal Server Error
+
+--- detail ---
+before: GET /api/audit-log?space_id=AO_CLIENT_ACME&limit=3 -> 200
+NaN: hook -> 200 '{"status":"accepted","ran":[],"failed":[]}'; GET /api/sequence/status -> 500 Internal Server Error; GET /api/audit-log?space_id=AO_CLIENT_ACME&limit=3 -> 500 'Internal Server Error'
+1e999: hook -> 200 '{"status":"accepted","ran":[],"failed":[]}'; GET /api/sequence/status -> 500 Internal Server Error; GET /api/audit-log?space_id=AO_CLIENT_ACME&limit=3 -> 500 'Internal Server Error'
+
+engine log for the failing responses:
+  File ".../starlette/responses.py", line 200, in render
+    return json.dumps(
+  File "/usr/lib/python3.12/json/encoder.py", line 258, in iterencode
+    return _iterencode(o, 0)
+ValueError: Out of range float values are not JSON compliant: nan

@@ -1,0 +1,14 @@
+ao.journey.second-client-space-ui: FAIL
+the app has no control to create a second space or to switch spaces
+
+Scenario ao.journey.second-client-space-ui (qa-harness/scenarios/agency-owner/a01_journey.py)
+Re-run: qa-harness/run.sh --only 'ao.journey.second-client-space-ui'
+Steps taken:
+1. use the agency fixtures (two client spaces, one Member user each; see scenarios/agency-owner/_agency.py)
+2. [browser] open http://127.0.0.1:5273/
+3. [browser] open http://127.0.0.1:5273/
+4. [browser] fill email qa-admin@pona-flow.test, a password, and submit the form
+5. [admin] GET /api/spaces -> 200 in 5 ms
+
+--- detail ---
+spaces on the instance: 3; controls matching create/switch space: []; #space-selector is a <span> with 0 options

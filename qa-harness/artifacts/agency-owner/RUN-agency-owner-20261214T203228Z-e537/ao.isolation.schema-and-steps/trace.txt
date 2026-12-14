@@ -1,0 +1,18 @@
+ao.isolation.schema-and-steps: FAIL
+4 leak(s): Bolt sees Acme's schema and steps. [user:bolt] GET /api/graph/nodes-by-label?space_id=AO_CLIENT_BOLT&node_label=SCHEMA lists 1 of Acme's SCHEMA nodes (of 8), e.g. ['a8c7949_post'] | [user:bolt] GET /api/graph/nodes-by-label?space_id=AO_CLIENT_BOLT&node_label=INSTANCE lists 6 of Acme's INSTANCE nodes (of 12), e.g. ['a8c7949_post', 'a8c7949_post', 'a8c7949_post'] | [user:bolt] GET /api/graph/nodes-by-label?space_id=AO_CLIENT_BOLT&node_label=STEP lists 32 of Acme's STEP nodes (of 146), e.g. ['a8c7949 approval pipeline', 'a8c7949 join conditional arms', 'a8c7949 join event arm'] | [user:bolt] GET /api/schema/definition?space_id=AO_CLIENT_BOLT&attributive_label=<Acme's post type> -> 200 '{"space_id":"AO_CLIENT_BOLT","schema_id":"I
+
+Scenario ao.isolation.schema-and-steps (qa-harness/scenarios/agency-owner/a03_isolation.py)
+Re-run: qa-harness/run.sh --only 'ao.isolation.schema-and-steps'
+Steps taken:
+1. use the agency fixtures (two client spaces, one Member user each; see scenarios/agency-owner/_agency.py)
+2. [user:bolt] POST /api/auth/login body={"email": "bolt-client-c2164f@agency-clients.test", "password": "<redacted>"} -> 200
+3. [user:bolt] GET /api/graph/nodes-by-label?space_id=AO_CLIENT_BOLT&node_label=SCHEMA -> 200 in 7 ms
+4. [user:bolt] GET /api/graph/nodes-by-label?space_id=AO_CLIENT_BOLT&node_label=INSTANCE -> 200 in 7 ms
+5. [user:bolt] GET /api/graph/nodes-by-label?space_id=AO_CLIENT_BOLT&node_label=STEP -> 200 in 199 ms
+6. [user:bolt] GET /api/schema/definition?space_id=AO_CLIENT_BOLT&attributive_label=a8c7949_post -> 200 in 7 ms
+
+--- detail ---
+[user:bolt] GET /api/graph/nodes-by-label?space_id=AO_CLIENT_BOLT&node_label=SCHEMA lists 1 of Acme's SCHEMA nodes (of 8), e.g. ['a8c7949_post']
+[user:bolt] GET /api/graph/nodes-by-label?space_id=AO_CLIENT_BOLT&node_label=INSTANCE lists 6 of Acme's INSTANCE nodes (of 12), e.g. ['a8c7949_post', 'a8c7949_post', 'a8c7949_post']
+[user:bolt] GET /api/graph/nodes-by-label?space_id=AO_CLIENT_BOLT&node_label=STEP lists 32 of Acme's STEP nodes (of 146), e.g. ['a8c7949 approval pipeline', 'a8c7949 join conditional arms', 'a8c7949 join event arm']
+[user:bolt] GET /api/schema/definition?space_id=AO_CLIENT_BOLT&attributive_label=<Acme's post type> -> 200 '{"space_id":"AO_CLIENT_BOLT","schema_id":"ID_3cc05543d6014e209293d70327b801b1","attributive_label":"a8c7949_post","schemata":[{"key":"id","value_type":"UID","is_required":true,"is_key":true,"is_label":false,"is_indexed":'

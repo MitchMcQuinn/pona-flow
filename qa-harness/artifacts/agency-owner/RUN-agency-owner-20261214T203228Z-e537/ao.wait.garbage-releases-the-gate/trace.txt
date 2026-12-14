@@ -1,0 +1,26 @@
+ao.wait.garbage-releases-the-gate: FAIL
+4 of 4 requests without a decision answered the gate: empty POST (draft.design.copy.decide.revise.); plain text (draft.design.copy.decide.revise.); xml (draft.design.copy.decide.revise.); empty JSON object (draft.design.copy.decide.revise.)
+
+Scenario ao.wait.garbage-releases-the-gate (qa-harness/scenarios/agency-owner/a02_adversarial.py)
+Re-run: qa-harness/run.sh --only 'ao.wait.garbage-releases-the-gate'
+Steps taken:
+1. use the agency fixtures (two client spaces, one Member user each; see scenarios/agency-owner/_agency.py)
+2. [admin] GET /api/sequence/in-flight?space_id=AO_CLIENT_ACME -> 200 in 3 ms
+3. [admin] POST /api/spaces/AO_CLIENT_ACME/sequences/ID_7c7c881f82a24a13b42acd2ae87b998f/run body={"params": {"post": "post-7a1555"}} -> 200 in 23 ms
+4. [client] POST /api/hooks/<inbound token of event 'a8c7949 client sign-off'> (application/json) body='' -> 200 {"status":"accepted","ran":[],"failed":[]}
+5. [admin] GET /api/sequence/status query={"state_id": "ID_cc33f63c314042b1888ec37dc0d2b8fa"} -> 200 in 2 ms
+6. [admin] POST /api/spaces/AO_CLIENT_ACME/sequences/ID_7c7c881f82a24a13b42acd2ae87b998f/run body={"params": {"post": "post-fc7505"}} -> 200 in 24 ms
+7. [client] POST /api/hooks/<inbound token of event 'a8c7949 client sign-off'> (text/plain) body='ping' -> 200 {"status":"accepted","ran":[],"failed":[]}
+8. [admin] GET /api/sequence/status query={"state_id": "ID_0c4a8ab929da44e091b7035d0250a39c"} -> 200 in 3 ms
+9. [admin] POST /api/spaces/AO_CLIENT_ACME/sequences/ID_7c7c881f82a24a13b42acd2ae87b998f/run body={"params": {"post": "post-3dc92e"}} -> 200 in 22 ms
+10. [client] POST /api/hooks/<inbound token of event 'a8c7949 client sign-off'> (application/xml) body='<decision>approved</decision>' -> 200 {"status":"accepted","ran":[],"failed":[]}
+11. [admin] GET /api/sequence/status query={"state_id": "ID_ebc4be829bb04d9390c4e2409e9be39c"} -> 200 in 2 ms
+12. [admin] POST /api/spaces/AO_CLIENT_ACME/sequences/ID_7c7c881f82a24a13b42acd2ae87b998f/run body={"params": {"post": "post-6db27b"}} -> 200 in 22 ms
+13. [client] POST /api/hooks/<inbound token of event 'a8c7949 client sign-off'> (application/json) body='{}' -> 200 {"status":"accepted","ran":[],"failed":[]}
+14. [admin] GET /api/sequence/status query={"state_id": "ID_de5d2385f3d54490bee1a123619aaef9"} -> 200 in 2 ms
+
+--- detail ---
+empty POST         hook 200 '{"status":"accepted","ran":[],"failed":[]}'  run inactive  trail 'draft.design.copy.decide.revise.'
+plain text         hook 200 '{"status":"accepted","ran":[],"failed":[]}'  run inactive  trail 'draft.design.copy.decide.revise.'
+xml                hook 200 '{"status":"accepted","ran":[],"failed":[]}'  run inactive  trail 'draft.design.copy.decide.revise.'
+empty JSON object  hook 200 '{"status":"accepted","ran":[],"failed":[]}'  run inactive  trail 'draft.design.copy.decide.revise.'

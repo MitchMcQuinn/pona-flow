@@ -1,0 +1,18 @@
+ao.isolation.run-other-clients-sequence: FAIL
+3 leak(s): Bolt ran Acme's sequence. [agent:bolt-client-key@AO_CLIENT_BOLT] POST /api/spaces/AO_CLIENT_BOLT/sequences/<Acme's 'list posts'>/run -> 200 and returned Acme's secret record: '{"status":"inactive","state_id":"ID_47a79703878e4f42a1cdef79bf1d9f19","resolved":{"post_title":"acme confidential launch plan c2164f","post_status":"draft","ok":true},"executed":[{"step_id":"ID_b8fc70d0608b41739b0b3049aa9ecb1e","query_id":"ID_5e59a4481463489da' | [user:bolt] POST /api/spaces/AO_CLIENT_BOLT/sequences/<Acme's 'list posts'>/run -> 200 and returned Acme's secret record: '{"status":"inactive","state_id":"ID_42a20aca44c0419f9f83a49226906650","resolved":{"post_title":"acme confidential launch plan c2164f","post_status":"draft","ok":tr
+
+Scenario ao.isolation.run-other-clients-sequence (qa-harness/scenarios/agency-owner/a03_isolation.py)
+Re-run: qa-harness/run.sh --only 'ao.isolation.run-other-clients-sequence'
+Steps taken:
+1. use the agency fixtures (two client spaces, one Member user each; see scenarios/agency-owner/_agency.py)
+2. [admin] POST /api/spaces/AO_CLIENT_BOLT/agent-keys body={"name": "bolt-client-key"} -> 200 in 6 ms
+3. [user:bolt] POST /api/auth/login body={"email": "bolt-client-c2164f@agency-clients.test", "password": "<redacted>"} -> 200
+4. [agent:bolt-client-key@AO_CLIENT_BOLT] POST /api/spaces/AO_CLIENT_BOLT/sequences/ID_dff62d6baa1b455d9c32911b9ec2981e/run body={"params": {}} -> 200 in 29 ms
+5. [user:bolt] POST /api/spaces/AO_CLIENT_BOLT/sequences/ID_dff62d6baa1b455d9c32911b9ec2981e/run body={"params": {}} -> 200 in 27 ms
+6. [agent:bolt-client-key@AO_CLIENT_BOLT] POST /api/spaces/AO_CLIENT_BOLT/mcp/ body={"jsonrpc": "2.0", "method": "tools/call", "params": {"name": "ID_dff62d6baa1b455d9c32911b9ec2981e", "arguments": {}}, "id": 1} -> 200 in 28 ms
+7. [agent:bolt-client-key@AO_CLIENT_BOLT] POST /api/spaces/AO_CLIENT_BOLT/sequences/ID_00989ff74b5f457b9e81f5bef3ba9b6d/run body={"params": {}} -> 200 in 23 ms
+
+--- detail ---
+[agent:bolt-client-key@AO_CLIENT_BOLT] POST /api/spaces/AO_CLIENT_BOLT/sequences/<Acme's 'list posts'>/run -> 200 and returned Acme's secret record: '{"status":"inactive","state_id":"ID_47a79703878e4f42a1cdef79bf1d9f19","resolved":{"post_title":"acme confidential launch plan c2164f","post_status":"draft","ok":true},"executed":[{"step_id":"ID_b8fc70d0608b41739b0b3049aa9ecb1e","query_id":"ID_5e59a4481463489da'
+[user:bolt] POST /api/spaces/AO_CLIENT_BOLT/sequences/<Acme's 'list posts'>/run -> 200 and returned Acme's secret record: '{"status":"inactive","state_id":"ID_42a20aca44c0419f9f83a49226906650","resolved":{"post_title":"acme confidential launch plan c2164f","post_status":"draft","ok":true},"executed":[{"step_id":"ID_b8fc70d0608b41739b0b3049aa9ecb1e","query_id":"ID_5e59a4481463489da'
+[key:bolt] MCP tools/call <Acme's 'list posts'> on AO_CLIENT_BOLT succeeded and returned Acme's secret record: '{"status": "inactive", "state_id": "ID_01871f4e042f4ca7a3d33a0138219bf2", "resolved": {"post_title": "acme confidential launch plan c2164f", "post_status": "draft", "ok": true}, "executed": [{"step_id": "ID_b8fc70d0608b41739b0b3049aa9ecb1e", "query_id": "ID_5e'

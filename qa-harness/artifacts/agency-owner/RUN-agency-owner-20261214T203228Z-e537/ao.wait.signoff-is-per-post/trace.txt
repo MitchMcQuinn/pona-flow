@@ -1,0 +1,19 @@
+ao.wait.signoff-is-per-post: FAIL
+approving post A also released post B: it ended 'inactive' with trail 'draft.design.copy.decide.publish.'
+
+Scenario ao.wait.signoff-is-per-post (qa-harness/scenarios/agency-owner/a02_adversarial.py)
+Re-run: qa-harness/run.sh --only 'ao.wait.signoff-is-per-post'
+Steps taken:
+1. use the agency fixtures (two client spaces, one Member user each; see scenarios/agency-owner/_agency.py)
+2. [admin] GET /api/sequence/in-flight?space_id=AO_CLIENT_ACME -> 200 in 3 ms
+3. [admin] POST /api/spaces/AO_CLIENT_ACME/sequences/ID_7c7c881f82a24a13b42acd2ae87b998f/run body={"params": {"post": "A-373ea1"}} -> 200 in 22 ms
+4. [admin] POST /api/spaces/AO_CLIENT_ACME/sequences/ID_7c7c881f82a24a13b42acd2ae87b998f/run body={"params": {"post": "B-bb1157"}} -> 200 in 21 ms
+5. [client] POST /api/hooks/<inbound token of event 'a8c7949 client sign-off'> (application/json) body='{"post": "A-373ea1", "decision": "approved", "state_id": "ID_9fee87a1465648139fca9580979e2e0c"}' -> 200 {"status":"accepted","ran":[],"failed":[]}
+6. [admin] GET /api/sequence/status query={"state_id": "ID_9fee87a1465648139fca9580979e2e0c"} -> 404 in 9 ms response={"error":"state not found"}
+7. [admin] GET /api/audit-log?space_id=AO_CLIENT_ACME&limit=12 -> 200 in 3 ms
+8. [admin] GET /api/sequence/status query={"state_id": "ID_d6d4b65c520941ad8be241767db3b626"} -> 200 in 3 ms
+
+--- detail ---
+hook reply: 200 {"status":"accepted","ran":[],"failed":[]}
+post A (A-373ea1): inactive, trail 'draft.design.copy.decide.publish.' [audit log (status answers 404)]
+post B (B-bb1157): inactive, trail 'draft.design.copy.decide.publish.' [status]

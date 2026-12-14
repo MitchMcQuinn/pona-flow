@@ -1,0 +1,17 @@
+ao.journey.invite-default-role: FAIL
+the invited user has role None, the space's default role is 'Member'
+
+Scenario ao.journey.invite-default-role (qa-harness/scenarios/agency-owner/a01_journey.py)
+Re-run: qa-harness/run.sh --only 'ao.journey.invite-default-role'
+Steps taken:
+1. use the agency fixtures (two client spaces, one Member user each; see scenarios/agency-owner/_agency.py)
+2. [admin] POST /api/space/members/invite body={"space_id": "AO_CLIENT_ACME", "email": "colleague-217d4b@agency-clients.test", "role_id": null} -> 200 in 4 ms
+3. [colleague] POST /api/auth/signup body={"email": "colleague-217d4b@agency-clients.test", "password": "<redacted>"} -> 200
+4. [colleague] POST /api/auth/login body={"email": "colleague-217d4b@agency-clients.test", "password": "<redacted>"} -> 200
+5. [admin] GET /api/space/roles?space_id=AO_CLIENT_ACME -> 200 in 3 ms
+6. [admin] GET /api/space/members?space_id=AO_CLIENT_ACME -> 200 in 3 ms
+7. [colleague] GET /api/spaces/AO_CLIENT_ACME/sequences -> 200 in 491 ms
+8. [colleague] GET /api/space/permissions?space_id=AO_CLIENT_ACME -> 200 in 6 ms
+
+--- detail ---
+member row: role_name=None; effective permissions: {'flows': [], 'sequences': {'all': False, 'ids': []}, 'manage_space': False}; sequences listed: 0; the space's default role is 'Member'

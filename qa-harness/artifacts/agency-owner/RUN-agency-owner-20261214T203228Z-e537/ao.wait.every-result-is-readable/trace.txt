@@ -1,0 +1,20 @@
+ao.wait.every-result-is-readable: FAIL
+2 of 3 finished runs have no readable result: run 1: HTTP 404 status None state not found trail ''; run 2: HTTP 404 status None state not found trail ''
+
+Scenario ao.wait.every-result-is-readable (qa-harness/scenarios/agency-owner/a02_adversarial.py)
+Re-run: qa-harness/run.sh --only 'ao.wait.every-result-is-readable'
+Steps taken:
+1. use the agency fixtures (two client spaces, one Member user each; see scenarios/agency-owner/_agency.py)
+2. [admin] GET /api/sequence/in-flight?space_id=AO_CLIENT_ACME -> 200 in 3 ms
+3. [admin] POST /api/spaces/AO_CLIENT_ACME/sequences/ID_7c7c881f82a24a13b42acd2ae87b998f/run body={"params": {"post": "post0-3b59f5"}} -> 200 in 24 ms
+4. [admin] POST /api/spaces/AO_CLIENT_ACME/sequences/ID_7c7c881f82a24a13b42acd2ae87b998f/run body={"params": {"post": "post1-7978ad"}} -> 200 in 26 ms
+5. [admin] POST /api/spaces/AO_CLIENT_ACME/sequences/ID_7c7c881f82a24a13b42acd2ae87b998f/run body={"params": {"post": "post2-a8d106"}} -> 200 in 27 ms
+6. [client] POST /api/hooks/<inbound token of event 'a8c7949 client sign-off'> (application/json) body='{"decision": "rejected"}' -> 200 {"status":"accepted","ran":[],"failed":[]}
+7. [admin] GET /api/sequence/status query={"state_id": "ID_9974851f131843ffb72e38b44572fd29"} -> 404 in 6 ms response={"error":"state not found"}
+8. [admin] GET /api/sequence/status query={"state_id": "ID_e0de6ee64fe149de9ba8bf30f041aeb9"} -> 404 in 3 ms response={"error":"state not found"}
+9. [admin] GET /api/sequence/status query={"state_id": "ID_8dd9fa8d626f4c18ae321d55864479f8"} -> 200 in 6 ms
+
+--- detail ---
+run 1: HTTP 404 status None state not found trail ''
+run 2: HTTP 404 status None state not found trail ''
+run 3: HTTP 200 status inactive  trail 'draft.design.copy.decide.revise.'
