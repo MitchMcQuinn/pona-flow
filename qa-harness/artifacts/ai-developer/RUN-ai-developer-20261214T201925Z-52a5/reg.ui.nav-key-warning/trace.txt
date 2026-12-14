@@ -1,0 +1,16 @@
+reg.ui.nav-key-warning: FAIL
+console: Each child in a list should have a unique "key" prop.%s%s See https://react.dev/link/warning-keys for more information. 
+
+Check the render method of `GroupedNav`. 
+
+Scenario reg.ui.nav-key-warning (qa-harness/scenarios/regressions/r04_ui.py)
+Re-run: qa-harness/run.sh --only 'reg.ui.nav-key-warning'
+Steps taken:
+1. use the runtime fixtures q95b6b6_* in QA_SMOKE (authored by build_fixtures() in qa-harness/tools/fuzz_runtime.py)
+2. [browser] open http://127.0.0.1:5273/
+3. [browser] fill email qa-admin@pona-flow.test, a password, and submit the form
+
+--- detail ---
+Each child in a list should have a unique "key" prop.%s%s See https://react.dev/link/warning-keys for more information. 
+
+Check the render method of `GroupedNav`. 

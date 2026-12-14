@@ -1,0 +1,68 @@
+reg.runtime.duplicate-resume: FAIL
+the repeated resume answered 200 'inactive' after executing 1 step(s) again; 2 records titled 'resume twice T201925Z-52a5' exist; calling run again on the finished WAIT run answered HTTP 200 status 'waiting': the run started over instead of returning its result
+
+Scenario reg.runtime.duplicate-resume (qa-harness/scenarios/regressions/r03_runtime.py)
+Re-run: qa-harness/run.sh --only 'reg.runtime.duplicate-resume'
+Steps taken:
+1. use the runtime fixtures q95b6b6_* in QA_SMOKE (authored by build_fixtures() in qa-harness/tools/fuzz_runtime.py)
+2. [admin] POST /api/spaces/QA_SMOKE/sequences/ID_e3fbe5fc41f04045bab675743598ffdc/run body={"params": {}} -> 200 in 24 ms
+3. [admin] POST /api/spaces/QA_SMOKE/sequences/ID_e3fbe5fc41f04045bab675743598ffdc/run body={"params": {"title": "resume twice T201925Z-52a5"}, "state_id": "ID_f55caf3a90f94021a9e2cabef5ef042d"} -> 200 in 37 ms
+4. [admin] POST /api/spaces/QA_SMOKE/sequences/ID_e3fbe5fc41f04045bab675743598ffdc/run body={"params": {"title": "resume twice T201925Z-52a5"}, "state_id": "ID_f55caf3a90f94021a9e2cabef5ef042d"} -> 200 in 25 ms
+5. [admin] POST /api/spaces/QA_SMOKE/sequences/ID_36f2e2502736431c93dde3b7998ef2a5/run body={"params": {}} -> 200 in 41 ms
+6. read the tickets back: 2 titled 'resume twice T201925Z-52a5'
+7. [admin] POST /api/spaces/QA_SMOKE/sequences/ID_e342a21a9f6d427d9c11c5ef1f1d3a79/run body={"params": {}} -> 200 in 19 ms
+8. [admin] GET /api/sequence/status query={"state_id": "ID_6d9c06c63591414bb62908b43216c788"} -> 200 in 6 ms
+9. [admin] GET /api/sequence/status query={"state_id": "ID_6d9c06c63591414bb62908b43216c788"} -> 200 in 4 ms
+10. [admin] GET /api/sequence/status query={"state_id": "ID_6d9c06c63591414bb62908b43216c788"} -> 200 in 7 ms
+11. [admin] POST /api/spaces/QA_SMOKE/sequences/ID_e342a21a9f6d427d9c11c5ef1f1d3a79/run body={"params": {}, "state_id": "ID_6d9c06c63591414bb62908b43216c788"} -> 200 in 15 ms
+
+--- detail ---
+{
+  "duplicate_resume": {
+    "state_id": "ID_f55caf3a90f94021a9e2cabef5ef042d",
+    "paused_status": "pending",
+    "first_http": 200,
+    "first_status": "inactive",
+    "replay_http": 200,
+    "replay_status": "inactive",
+    "replay_executed_steps": 1,
+    "tickets_named_title": 2,
+    "re_executed": true
+  },
+  "finished_wait": {
+    "status": "inactive",
+    "state_id": "ID_6d9c06c63591414bb62908b43216c788",
+    "resolved": {
+      "ok": true,
+      "q95b6b6_w_before_ran": true,
+      "trail": "before.after.",
+      "q95b6b6_w_after_ran": true
+    },
+    "executed": [
+      {
+        "step_id": "ID_c85ec69d15b54b97a9a028661665e7eb",
+        "query_id": "",
+        "endpoint": "",
+        "kind": "wait"
+      },
+      {
+        "step_id": "ID_c80bf9311ca44800b64cac8ea7f63a19",
+        "query_id": "",
+        "endpoint": "",
+        "kind": "operation"
+      }
+    ],
+    "final_result": {
+      "kind": "response",
+      "ok": true,
+      "response": ""
+    }
+  },
+  "run_again": {
+    "status": "waiting",
+    "state_id": "ID_6d9c06c63591414bb62908b43216c788",
+    "reason": "duration",
+    "wake_at": "2026-12-14T20:20:43.240927+00:00",
+    "step_id": "ID_c85ec69d15b54b97a9a028661665e7eb"
+  }
+}

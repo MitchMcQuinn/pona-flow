@@ -1,0 +1,20 @@
+reg.isolation.sequences: FAIL
+3 cross-space leak(s): GET /api/spaces/QA_OTHER/sequences lists 9 sequence(s) that belong to QA_SMOKE, e.g. 'q95b6b6 branch'; the MCP gateway of QA_OTHER offers 9 tool(s) for sequences of QA_SMOKE, e.g. 'ID_e71c2e2a14bd47b4b7ae0accd2712539'; a caller scoped to QA_OTHER executed sequence ID_ea2a8746692447139ae5db66619d98ad of QA_SMOKE through POST /api/spaces/QA_OTHER/sequences/<id>/run (3 steps ran, status inactive)
+
+Scenario reg.isolation.sequences (qa-harness/scenarios/regressions/r01_isolation.py)
+Re-run: qa-harness/run.sh --only 'reg.isolation.sequences'
+Steps taken:
+1. use the runtime fixtures q95b6b6_* in QA_SMOKE (authored by build_fixtures() in qa-harness/tools/fuzz_runtime.py)
+2. [admin] GET /api/spaces -> 200 in 4 ms
+3. [admin] POST /api/spaces/QA_OTHER/agent-keys body={"name": "qa-intruder"} -> 200 in 8 ms
+4. [agent:qa-intruder@QA_OTHER] GET /api/spaces/QA_OTHER/sequences -> 200 in 361 ms
+5. [agent:qa-intruder@QA_OTHER] POST /api/spaces/QA_OTHER/mcp/ body={"jsonrpc": "2.0", "method": "tools/list", "params": {}, "id": 1} -> 200 in 421 ms
+6. [agent:qa-intruder@QA_OTHER] POST /api/spaces/QA_OTHER/sequences/ID_ea2a8746692447139ae5db66619d98ad/run body={"params": {}} -> 200 in 28 ms
+7. [agent:qa-intruder@QA_OTHER] POST /api/spaces/QA_SMOKE/sequences/ID_ea2a8746692447139ae5db66619d98ad/run body={"params": {}} -> 403 in 2 ms response={"error":"You do not have access to this space."}
+8. [agent:qa-intruder@QA_OTHER] GET /api/spaces/QA_SMOKE/sequences -> 403 in 2 ms response={"error":"You do not have access to this space."}
+9. [agent:qa-intruder@QA_OTHER] POST /api/spaces/QA_SMOKE/mcp/ body={"jsonrpc": "2.0", "method": "tools/list", "params": {}, "id": 1} -> 403 in 2 ms response={"error": "You do not have access to this space."}
+
+--- detail ---
+[isolation-discovery] GET /api/spaces/QA_OTHER/sequences lists 9 sequence(s) that belong to QA_SMOKE, e.g. 'q95b6b6 branch'
+[isolation-mcp-tools] the MCP gateway of QA_OTHER offers 9 tool(s) for sequences of QA_SMOKE, e.g. 'ID_e71c2e2a14bd47b4b7ae0accd2712539'
+[isolation-run] a caller scoped to QA_OTHER executed sequence ID_ea2a8746692447139ae5db66619d98ad of QA_SMOKE through POST /api/spaces/QA_OTHER/sequences/<id>/run (3 steps ran, status inactive)

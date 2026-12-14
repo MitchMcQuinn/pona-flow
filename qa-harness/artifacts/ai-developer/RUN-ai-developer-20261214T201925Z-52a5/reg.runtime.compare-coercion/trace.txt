@@ -1,0 +1,86 @@
+reg.runtime.compare-coercion: FAIL
+amount='abc' ended 'inactive' on trail 'start.check.big.'; no amount ended 'inactive' on trail 'start.check.small.'
+
+Scenario reg.runtime.compare-coercion (qa-harness/scenarios/regressions/r03_runtime.py)
+Re-run: qa-harness/run.sh --only 'reg.runtime.compare-coercion'
+Steps taken:
+1. use the runtime fixtures q95b6b6_* in QA_SMOKE (authored by build_fixtures() in qa-harness/tools/fuzz_runtime.py)
+2. [admin] POST /api/spaces/QA_SMOKE/sequences/ID_e71c2e2a14bd47b4b7ae0accd2712539/run body={"params": {"amount": "abc"}} -> 200 in 30 ms
+3. [admin] POST /api/spaces/QA_SMOKE/sequences/ID_e71c2e2a14bd47b4b7ae0accd2712539/run body={"params": {}} -> 200 in 24 ms
+
+--- detail ---
+{
+  "abc": {
+    "status": "inactive",
+    "state_id": "ID_b0d5b36447534636b15a153bb20d0506",
+    "resolved": {
+      "amount": "abc",
+      "ok": true,
+      "q95b6b6_br_start_ran": true,
+      "trail": "start.check.big.",
+      "q95b6b6_big": true,
+      "q95b6b6_br_big_ran": true
+    },
+    "executed": [
+      {
+        "step_id": "ID_a670afd36c2d4a3cb8346b8eefdb8d62",
+        "query_id": "",
+        "endpoint": "",
+        "kind": "operation"
+      },
+      {
+        "step_id": "ID_b313a26f1a844f5884fadbc0d8a0b10c",
+        "query_id": "",
+        "endpoint": "",
+        "kind": "operation"
+      },
+      {
+        "step_id": "ID_7e2ad39d857e437c932d3bdee51e38fe",
+        "query_id": "",
+        "endpoint": "",
+        "kind": "operation"
+      }
+    ],
+    "final_result": {
+      "kind": "response",
+      "ok": true,
+      "response": ""
+    }
+  },
+  "missing": {
+    "status": "inactive",
+    "state_id": "ID_4613650372c64954903ac0ba0b5f3056",
+    "resolved": {
+      "ok": true,
+      "q95b6b6_br_start_ran": true,
+      "trail": "start.check.small.",
+      "q95b6b6_big": false,
+      "q95b6b6_br_small_ran": true
+    },
+    "executed": [
+      {
+        "step_id": "ID_a670afd36c2d4a3cb8346b8eefdb8d62",
+        "query_id": "",
+        "endpoint": "",
+        "kind": "operation"
+      },
+      {
+        "step_id": "ID_b313a26f1a844f5884fadbc0d8a0b10c",
+        "query_id": "",
+        "endpoint": "",
+        "kind": "operation"
+      },
+      {
+        "step_id": "ID_75dc58ff46e4402d9f6e8c28f87a34a6",
+        "query_id": "",
+        "endpoint": "",
+        "kind": "operation"
+      }
+    ],
+    "final_result": {
+      "kind": "response",
+      "ok": true,
+      "response": ""
+    }
+  }
+}

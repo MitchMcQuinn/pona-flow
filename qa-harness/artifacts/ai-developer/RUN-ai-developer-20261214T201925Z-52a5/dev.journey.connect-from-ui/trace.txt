@@ -1,0 +1,22 @@
+dev.journey.connect-from-ui: FAIL
+the MCP URL shown in the agents tab (http://127.0.0.1:5273/api/spaces/QA_DEV/mcp) answers HTTP 307 with 0 bytes; the tool list is only at http://127.0.0.1:5273/api/spaces/QA_DEV/mcp/
+
+Scenario dev.journey.connect-from-ui (qa-harness/scenarios/ai-developer/d01_journey.py)
+Re-run: qa-harness/run.sh --only 'dev.journey.connect-from-ui'
+Steps taken:
+1. [admin] GET /api/spaces -> 200 in 5 ms
+2. [browser] open http://127.0.0.1:5273/
+3. [browser] fill email qa-admin@pona-flow.test, a password, and submit the form
+4. [browser] open space settings (gear icon), then the agents tab
+5. [browser] click [data-testid=nav-space-settings]
+6. [browser] click [data-testid=space-tab-agents]
+7. [browser] type the agent name 'ui-agent-0a54' and press 'create key'
+8. [browser] click [data-testid=modal-confirm-btn]
+9. POST http://127.0.0.1:5273/api/spaces/QA_DEV/mcp with X-Pona-Flow-Key and a tools/list body, without following redirects (curl's default)
+10. -> HTTP 307, 0 bytes, location: http://127.0.0.1:5273/api/spaces/QA_DEV/mcp/
+
+--- detail ---
+POST http://127.0.0.1:5273/api/spaces/QA_DEV/mcp
+-> HTTP 307
+location: http://127.0.0.1:5273/api/spaces/QA_DEV/mcp/
+body: ''

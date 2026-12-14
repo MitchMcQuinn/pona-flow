@@ -1,0 +1,42 @@
+1. add_part({"sku": "BIKE-BD78", "unit_cost": 250, "name": "Bicycle"})
+   -> {"status": "inactive", "state_id": "ID_5f255df6769b427ab8650bfc57d8e147", "resolved": {"sku": "BIKE-BD78", "unit_cost": 250, "name": "Bicycle", "id__d808fbe_part": "ID_3b65c8b3d58e406b98cfce0fa5ae8e52", "ok": true}, "executed": [{"step_id": "ID_513dae0e1269426ab72bf5caac0ec9f5", "query_id": "ID_63e60c5f5d0b4192a3c656c1fa36cb34", "endpoint": ""}], "final_result": {"kind": "graph", "graph": {"nodes": [{"element_id": "4:00c0d1e0-03d5-4de3-b0a7-8dc7d884a677:332", "labels": ["INSTANCE"], "properties": {"name": "Bicycle", "unit_cost": 250, "attributive_label": "d808fbe_part", "id": "ID_3b65c8b3d58e4
+2. add_part({"sku": "WHL-BD78", "name": "Wheel", "unit_cost": 40})
+   -> {"status": "inactive", "state_id": "ID_145d4c1cb51142d9b04ddecbe831727b", "resolved": {"sku": "WHL-BD78", "name": "Wheel", "unit_cost": 40, "id__d808fbe_part": "ID_d4f9e7559231493db160920759201387", "ok": true}, "executed": [{"step_id": "ID_513dae0e1269426ab72bf5caac0ec9f5", "query_id": "ID_63e60c5f5d0b4192a3c656c1fa36cb34", "endpoint": ""}], "final_result": {"kind": "graph", "graph": {"nodes": [{"element_id": "4:00c0d1e0-03d5-4de3-b0a7-8dc7d884a677:333", "labels": ["INSTANCE"], "properties": {"name": "Wheel", "unit_cost": 40, "attributive_label": "d808fbe_part", "id": "ID_d4f9e7559231493db160
+3. add_part({"unit_cost": 0.5, "sku": "SPK-BD78", "name": "Spoke"})
+   -> {"status": "inactive", "state_id": "ID_2ba96c50e1a446c78da35fe4a45767c9", "resolved": {"unit_cost": 0.5, "sku": "SPK-BD78", "name": "Spoke", "id__d808fbe_part": "ID_56c28547f52f410da6752bdbcb87f18c", "ok": true}, "executed": [{"step_id": "ID_513dae0e1269426ab72bf5caac0ec9f5", "query_id": "ID_63e60c5f5d0b4192a3c656c1fa36cb34", "endpoint": ""}], "final_result": {"kind": "graph", "graph": {"nodes": [{"element_id": "4:00c0d1e0-03d5-4de3-b0a7-8dc7d884a677:334", "labels": ["INSTANCE"], "properties": {"name": "Spoke", "unit_cost": 0.5, "attributive_label": "d808fbe_part", "id": "ID_56c28547f52f410da6
+4. find_part({"sku": "BIKE-BD78"})
+   -> {"status": "inactive", "state_id": "ID_57c1f2ab19c34622b45e1cf2051c51c8", "resolved": {"sku": "BIKE-BD78", "part_id": "ID_3b65c8b3d58e406b98cfce0fa5ae8e52", "part_sku": "BIKE-BD78", "part_name": "Bicycle", "part_unit_cost": 250, "ok": true}, "executed": [{"step_id": "ID_acc3f65b0af94210b10cd37eac979e93", "query_id": "ID_0ba2d185412d4092b7592c2d3b15db5e", "endpoint": ""}], "final_result": {"kind": "table", "columns": ["part_id", "part_sku", "part_name", "part_unit_cost"], "rows": [{"part_id": "ID_3b65c8b3d58e406b98cfce0fa5ae8e52", "part_sku": "BIKE-BD78", "part_name": "Bicycle", "part_unit_cost
+5. find_part({"sku": "WHL-BD78"})
+   -> {"status": "inactive", "state_id": "ID_755dd4bac6e04a3184a27ff413a0cfcd", "resolved": {"sku": "WHL-BD78", "part_id": "ID_d4f9e7559231493db160920759201387", "part_sku": "WHL-BD78", "part_name": "Wheel", "part_unit_cost": 40, "ok": true}, "executed": [{"step_id": "ID_acc3f65b0af94210b10cd37eac979e93", "query_id": "ID_0ba2d185412d4092b7592c2d3b15db5e", "endpoint": ""}], "final_result": {"kind": "table", "columns": ["part_id", "part_sku", "part_name", "part_unit_cost"], "rows": [{"part_id": "ID_d4f9e7559231493db160920759201387", "part_sku": "WHL-BD78", "part_name": "Wheel", "part_unit_cost": 40}]}
+6. find_part({"sku": "SPK-BD78"})
+   -> {"status": "inactive", "state_id": "ID_838ec4d2c7474b7b8c83f3c54012008c", "resolved": {"sku": "SPK-BD78", "part_id": "ID_56c28547f52f410da6752bdbcb87f18c", "part_sku": "SPK-BD78", "part_name": "Spoke", "part_unit_cost": 0.5, "ok": true}, "executed": [{"step_id": "ID_acc3f65b0af94210b10cd37eac979e93", "query_id": "ID_0ba2d185412d4092b7592c2d3b15db5e", "endpoint": ""}], "final_result": {"kind": "table", "columns": ["part_id", "part_sku", "part_name", "part_unit_cost"], "rows": [{"part_id": "ID_56c28547f52f410da6752bdbcb87f18c", "part_sku": "SPK-BD78", "part_name": "Spoke", "part_unit_cost": 0.5}
+7. link_parts({"parent": "ID_3b65c8b3d58e406b98cfce0fa5ae8e52", "quantity": 2, "child": "ID_d4f9e7559231493db160920759201387"})
+   -> {"status": "inactive", "state_id": "ID_acb1088ee4a84f7b87076ccb11f19d03", "resolved": {"parent": "ID_3b65c8b3d58e406b98cfce0fa5ae8e52", "quantity": 2, "child": "ID_d4f9e7559231493db160920759201387", "ok": true}, "executed": [{"step_id": "ID_fad028b7bfe34b709778be4c8933edf2", "query_id": "ID_438312e7e44d481a9bcffc952fa00288", "endpoint": ""}], "final_result": {"kind": "graph", "graph": {"nodes": [{"element_id": "4:00c0d1e0-03d5-4de3-b0a7-8dc7d884a677:333", "labels": ["INSTANCE"], "properties": {"name": "Wheel", "unit_cost": 40, "attributive_label": "d808fbe_part", "id": "ID_d4f9e7559231493db160
+8. link_parts({"parent": "ID_d4f9e7559231493db160920759201387", "quantity": 36, "child": "ID_56c28547f52f410da6752bdbcb87f18c"})
+   -> {"status": "inactive", "state_id": "ID_f0becb379fe34dad9c64255a88b195f4", "resolved": {"parent": "ID_d4f9e7559231493db160920759201387", "quantity": 36, "child": "ID_56c28547f52f410da6752bdbcb87f18c", "ok": true}, "executed": [{"step_id": "ID_fad028b7bfe34b709778be4c8933edf2", "query_id": "ID_438312e7e44d481a9bcffc952fa00288", "endpoint": ""}], "final_result": {"kind": "graph", "graph": {"nodes": [{"element_id": "4:00c0d1e0-03d5-4de3-b0a7-8dc7d884a677:334", "labels": ["INSTANCE"], "properties": {"name": "Spoke", "unit_cost": 0.5, "attributive_label": "d808fbe_part", "id": "ID_56c28547f52f410da6
+9. components({"sku": "BIKE-BD78"})
+   -> {"status": "inactive", "state_id": "ID_e30f187e2e6f405eadea105fb24bca51", "resolved": {"sku": "BIKE-BD78", "component_sku": "WHL-BD78", "component_name": "Wheel", "ok": true}, "executed": [{"step_id": "ID_46bc0995739c46ff9e76e998640f8767", "query_id": "ID_480f2c97cd5d48da80c4f4417ffa7730", "endpoint": ""}], "final_result": {"kind": "table", "columns": ["component_sku", "component_name"], "rows": [{"component_sku": "WHL-BD78", "component_name": "Wheel"}, {"component_sku": "SPK-BD78", "component_name": "Spoke"}]}}
+10. set_unit_cost({"unit_cost": 45, "id": "ID_d4f9e7559231493db160920759201387"})
+   -> {"status": "inactive", "state_id": "ID_5f636be31ac64a55b110c78df2545464", "resolved": {"unit_cost": 45, "id": "ID_d4f9e7559231493db160920759201387", "ok": true}, "executed": [{"step_id": "ID_343a382dc89c42ffba895f403a3dacbd", "query_id": "ID_a3d5d503e704486cafe2e0bc7fa9b4ca", "endpoint": ""}], "final_result": {"kind": "table", "columns": [], "rows": []}}
+
+final answer (6 model rounds, 21.6s): ### Summary of Actions
+
+1. **Created Parts**:
+   - `BIKE-BD78` ("Bicycle") with a unit cost of 250.
+   - `WHL-BD78` ("Wheel") with an initial unit cost of 40.
+   - `SPK-BD78` ("Spoke") with a unit cost of 0.5.
+
+2. **Recorded Containment**:
+   - Linked `BIKE-BD78` as containing 2 units of `WHL-BD78`.
+   - Linked `WHL-BD78` as containing 36 units of `SPK-BD78`.
+
+3. **Queried Hierarchy**:
+   - Retrieved all parts inside `BIKE-BD78` at any depth, returning `WHL-BD78` (Wheel) and `SPK-BD78` (Spoke).
+
+4. **Updated Unit Cost**:
+   - Updated the unit cost of `WHL-BD78` to 45.
+
+### Parts Inside the Bicycle
+The SKUs inside the bicycle (`BIKE-BD78`) at any depth are:
+- **`WHL-BD78`** (Wheel)
+- **`SPK-BD78`** (Spoke)

@@ -1,0 +1,13 @@
+dev.mcp.partial-update: FAIL
+after update_part {id, unit_cost: 11} the part is [{'sku': '', 'name': '', 'unit_cost': 11}]
+
+Scenario dev.mcp.partial-update (qa-harness/scenarios/ai-developer/d03_mcp_adversarial.py)
+Re-run: qa-harness/run.sh --only 'dev.mcp.partial-update'
+Steps taken:
+1. use the bill-of-materials types and tools d808fbe_* in QA_DEV (authored by build_bom() in qa-harness/scenarios/ai-developer/_dev_bom.py)
+2. [admin] POST /api/spaces/QA_DEV/agent-keys body={"name": "partial-update"} -> 200 in 8 ms
+3. [agent:partial-update@QA_DEV] POST /api/spaces/QA_DEV/mcp/ body={"jsonrpc": "2.0", "method": "tools/call", "params": {"name": "ID_d7b41069b1494011bbf91367205714d0", "arguments": {"sku": "UPD-F1D4CE", "name": "Before", "unit_cost": 10}}, "id": 1} -> 200 in 36 ms
+4. [agent:partial-update@QA_DEV] POST /api/spaces/QA_DEV/mcp/ body={"jsonrpc": "2.0", "method": "tools/call", "params": {"name": "ID_dfe204ed7aa64a99884bf83c37f6895f", "arguments": {"id": "ID_196bfb40e4274f3f9a130556640b0611", "unit_cost": 11}}, "id": 1} -> 200 in 37 ms
+
+--- detail ---
+update_part -> {"status": "inactive", "state_id": "ID_92add1d5221f4d5fb8b21ae11b1f8c64", "resolved": {"id": "ID_196bfb40e4274f3f9a130556640b0611", "unit_cost": 11, "sku": "", "name": "", "ok": true}, "executed": [{"step_id": "ID_aa2337bb60344ca7bda94541760301c9", "query_id": "ID_f4eb0998238a4b27b12df536d1d9bc6a", "endpoint": ""}], "final_result": {"kind": "table", "columns": [], "rows": []}}

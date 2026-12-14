@@ -1,0 +1,14 @@
+dev.mcp.blank-and-undeclared-arguments: FAIL
+a part with the sku '  ' (required) was created; the undeclared argument 'colour' was accepted and copied into the run's parameters
+
+Scenario dev.mcp.blank-and-undeclared-arguments (qa-harness/scenarios/ai-developer/d03_mcp_adversarial.py)
+Re-run: qa-harness/run.sh --only 'dev.mcp.blank-and-undeclared-arguments'
+Steps taken:
+1. use the bill-of-materials types and tools d808fbe_* in QA_DEV (authored by build_bom() in qa-harness/scenarios/ai-developer/_dev_bom.py)
+2. [admin] POST /api/spaces/QA_DEV/agent-keys body={"name": "blank"} -> 200 in 6 ms
+3. [agent:blank@QA_DEV] POST /api/spaces/QA_DEV/mcp/ body={"jsonrpc": "2.0", "method": "tools/call", "params": {"name": "ID_d7b41069b1494011bbf91367205714d0", "arguments": {"sku": "  ", "name": "Blank 7A7759"}}, "id": 1} -> 200 in 37 ms
+4. [agent:blank@QA_DEV] POST /api/spaces/QA_DEV/mcp/ body={"jsonrpc": "2.0", "method": "tools/call", "params": {"name": "ID_d7b41069b1494011bbf91367205714d0", "arguments": {"sku": "EXTRA-7A7759", "colour": "red"}}, "id": 1} -> 200 in 36 ms
+
+--- detail ---
+add_part {sku: '  '} -> {"status": "inactive", "state_id": "ID_1c484c6f577240d2bca8725d09ccddf2", "resolved": {"sku": "  ", "name": "Blank 7A7759", "unit_cost": "", "id__d808fbe_part": "ID_63430bdb034e42c1b730cbd7e4128001", "ok": true}, "executed": [{"step_id": "ID_513dae0e1269426ab72bf5caac0ec9f5", "query_id": "ID_63e60c5
+add_part {sku, colour: 'red'} -> {"status": "inactive", "state_id": "ID_ee313822375044b281cd299e10043ecb", "resolved": {"sku": "EXTRA-7A7759", "colour": "red", "name": "", "unit_cost": "", "id__d808fbe_part": "ID_dd27373f4af441388a075d97894ca86c", "ok": true}, "executed": [{"step_id": "ID_513dae0e1269426ab72bf5caac0ec9f5", "query_id": "ID_63e60c5f5d0b4192a3c656c1fa36cb34", "endpoint": ""}], "final_result": {"kind": "graph", "grap

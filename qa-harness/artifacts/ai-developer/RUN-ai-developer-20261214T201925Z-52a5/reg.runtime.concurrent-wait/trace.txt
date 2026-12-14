@@ -1,0 +1,21 @@
+reg.runtime.concurrent-wait: FAIL
+5 of 6 waiting runs could not be read back (404 state not found); 0 other mismatch(es)
+
+Scenario reg.runtime.concurrent-wait (qa-harness/scenarios/regressions/r03_runtime.py)
+Re-run: qa-harness/run.sh --only 'reg.runtime.concurrent-wait'
+Steps taken:
+1. use the runtime fixtures q95b6b6_* in QA_SMOKE (authored by build_fixtures() in qa-harness/tools/fuzz_runtime.py)
+2. [fuzzer] start 6 runs, 6 at a time (seed 917260), each with POST /api/spaces/QA_SMOKE/sequences/<fixture id>/run and a private qa_token; answer 'pending' with the same URL plus state_id; poll 'waiting' with GET /api/sequence/status?state_id=<id> every 0.4 s
+3. [fuzzer] wait: POST /api/spaces/QA_SMOKE/sequences/ID_e342a21a9f6d427d9c11c5ef1f1d3a79/run body={"params": {}} -> state_id ID_09d25f65253d4c03a6126a7e6f39aab1, statuses ['waiting'] -> GET /api/sequence/status -> 404: {"error":"state not found"}
+4. [fuzzer] wait: POST /api/spaces/QA_SMOKE/sequences/ID_e342a21a9f6d427d9c11c5ef1f1d3a79/run body={"params": {}} -> state_id ID_581d82c3db374f96bc0a92ddb1dd6088, statuses ['waiting'] -> GET /api/sequence/status -> 404: {"error":"state not found"}
+5. [fuzzer] wait: POST /api/spaces/QA_SMOKE/sequences/ID_e342a21a9f6d427d9c11c5ef1f1d3a79/run body={"params": {}} -> state_id ID_977c2f17b465470c8061c062e8730a5c, statuses ['waiting'] -> GET /api/sequence/status -> 404: {"error":"state not found"}
+6. [fuzzer] wait: POST /api/spaces/QA_SMOKE/sequences/ID_e342a21a9f6d427d9c11c5ef1f1d3a79/run body={"params": {}} -> state_id ID_2512df8c77a24a11b65ec66bf03c78f9, statuses ['waiting'] -> GET /api/sequence/status -> 404: {"error":"state not found"}
+7. [fuzzer] wait: POST /api/spaces/QA_SMOKE/sequences/ID_e342a21a9f6d427d9c11c5ef1f1d3a79/run body={"params": {}} -> state_id ID_a711708abd0c4be78cc0daaa23fbc827, statuses ['waiting'] -> GET /api/sequence/status -> 404: {"error":"state not found"}
+
+--- detail ---
+6 runs at concurrency 6 (seed 917260) in 1963 ms: 5 mismatched the model, 0 HTTP 5xx; median 1730 ms, p95 1774 ms
+  - wait {} [ID_09d25f65253d4c03a6126a7e6f39aab1]: GET /api/sequence/status -> 404: {"error":"state not found"}
+  - wait {} [ID_581d82c3db374f96bc0a92ddb1dd6088]: GET /api/sequence/status -> 404: {"error":"state not found"}
+  - wait {} [ID_977c2f17b465470c8061c062e8730a5c]: GET /api/sequence/status -> 404: {"error":"state not found"}
+  - wait {} [ID_2512df8c77a24a11b65ec66bf03c78f9]: GET /api/sequence/status -> 404: {"error":"state not found"}
+  - wait {} [ID_a711708abd0c4be78cc0daaa23fbc827]: GET /api/sequence/status -> 404: {"error":"state not found"}
