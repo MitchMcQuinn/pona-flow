@@ -39,7 +39,7 @@ from typing import Any
 
 from starlette.requests import Request
 
-from . import auth, rbac, sequence_service, spaces
+from . import auth, execution_workers, rbac, sequence_service, spaces
 from .auth import Principal
 
 try:  # The MCP SDK is an optional dependency (see requirements.txt).
@@ -271,7 +271,9 @@ def _build_server() -> Any:
         if principal is None or not space_id:
             result: dict[str, Any] = {"status": "error", "message": "unauthenticated"}
         else:
-            result = run_tool(principal, space_id, name, arguments or {})
+            result = await execution_workers.run(
+                run_tool, principal, space_id, name, arguments or {}
+            )
         return [mcp_types.TextContent(type="text", text=json.dumps(result, default=str))]
 
     return server
