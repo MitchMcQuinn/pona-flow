@@ -233,7 +233,9 @@ def main(argv: list[str] | None = None) -> int:
     persona = track.normalize_persona(args.persona)
     suites = list(args.suite)
     if "all" in suites:
-        suites = available_suites()
+        # Smoke first: its onboarding scenario needs to be the first thing a fresh instance sees.
+        every = available_suites()
+        suites = [s for s in DEFAULT_SUITES if s in every] + [s for s in every if s not in DEFAULT_SUITES]
     if not suites:
         suites = [s for s in DEFAULT_SUITES if (config.SCENARIOS_DIR / s).is_dir()]
         if persona not in suites and (config.SCENARIOS_DIR / persona).is_dir():

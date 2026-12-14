@@ -55,7 +55,8 @@ CREATE TABLE IF NOT EXISTS defects (
     evidence               TEXT NOT NULL DEFAULT '',
     created_at             TEXT NOT NULL,
     updated_at             TEXT NOT NULL,
-    occurrences            INTEGER NOT NULL DEFAULT 1
+    occurrences            INTEGER NOT NULL DEFAULT 1,
+    duplicate_of           TEXT NOT NULL DEFAULT ''   -- set when status is 'duplicate': the defect that carries it
 );
 
 CREATE TABLE IF NOT EXISTS defect_history (
@@ -73,6 +74,17 @@ CREATE TABLE IF NOT EXISTS verdicts (
     recommendation  TEXT NOT NULL CHECK (recommendation IN ('GO', 'CONDITIONAL-GO', 'NO-GO')),
     summary         TEXT NOT NULL DEFAULT '',
     top_fixes       TEXT NOT NULL DEFAULT ''     -- newline separated, highest leverage first
+);
+
+-- Written parts of the report (severity rubric, first-workflow audit, what was not tested).
+CREATE TABLE IF NOT EXISTS report_sections (
+    section_id  TEXT PRIMARY KEY,
+    title       TEXT NOT NULL,
+    body        TEXT NOT NULL,              -- Markdown
+    placement   TEXT NOT NULL DEFAULT 'scorecard' CHECK (placement IN ('scorecard', 'defects')),
+    position    INTEGER NOT NULL DEFAULT 100,
+    timestamp   TEXT NOT NULL,
+    persona     TEXT NOT NULL
 );
 
 CREATE INDEX IF NOT EXISTS idx_scenarios_result ON scenarios(pass_fail);

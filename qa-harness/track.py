@@ -103,6 +103,10 @@ _COMPONENT_ALIASES = {
     "auth/space-isolation": "Auth/Space-Isolation",
 }
 _PERSONA_RE = re.compile(r"^[a-z0-9][a-z0-9-]{0,39}$")
+# Cross-persona triage (merges, severity review, the written report sections) is logged
+# under this name, in its own journal, so no persona's journal is ever edited.
+TRIAGE_PERSONA = "triage"
+SECTION_PLACEMENTS = ("scorecard", "defects")
 
 
 # ---------------------------------------------------------------------------
@@ -382,6 +386,41 @@ def read_journals() -> list[dict[str, Any]]:
 # ---------------------------------------------------------------------------
 
 
+def _primary(conn: sqlite3.Connection, defect_id: str) -> str:
+    """The defect that carries ``defect_id`` after merges (itself when it was never merged)."""
+    seen: set[str] = set()
+    while defect_id not in seen:
+        seen.add(defect_id)
+        row = conn.execute("SELECT status, duplicate_of FROM defects WHERE defect_id = ?", (defect_id,)).fetchone()
+        if row is None or row[0] != "duplicate" or not row[1]:
+            break
+        defect_id = row[1]
+    return defect_id
+
+
+def _defect_for_key(conn: sqlite3.Connection, key: str, exclude: str = "") -> str | None:
+    """The tracked defect for a dedupe key, following merges; ``None`` when there is none."""
+    if not key:
+        return None
+    row = conn.execute(
+        "SELECT defect_id FROM defects WHERE dedupe_key = ? AND defect_id <> ? "
+        "ORDER BY (status = 'duplicate'), created_at, defect_id LIMIT 1",
+        (key, exclude),
+    ).fetchone()
+    if row is None:
+        return None
+    primary = _primary(conn, row[0])
+    status = conn.execute("SELECT status FROM defects WHERE defect_id = ?", (primary,)).fetchone()
+    return primary if status is not None and status[0] != "duplicate" and primary != exclude else None
+
+
+def _history(conn: sqlite3.Connection, defect_id: str, ts: str, persona: str, status: str, note: str, run_id: str = "") -> None:
+    conn.execute(
+        "INSERT INTO defect_history (defect_id, timestamp, persona, status, note, run_id) VALUES (?, ?, ?, ?, ?, ?)",
+        (defect_id, ts, persona, status, note, run_id),
+    )
+
+
 class Ledger:
     """Journal-backed ledger. Opening it rebuilds ``qa_ledger.db`` from the journals."""
 
@@ -455,21 +494,14 @@ class Ledger:
             # they see each other's journal. The earlier one stays; the later one is kept as
             # a duplicate that points at it, and counts as one more observation.
             key = ev.get("dedupe_key", "")
-            original = None
-            if key:
-                row = conn.execute(
-                    "SELECT defect_id FROM defects WHERE dedupe_key = ? AND defect_id <> ? "
-                    "AND status <> 'duplicate' ORDER BY created_at, defect_id LIMIT 1",
-                    (key, ev["defect_id"]),
-                ).fetchone()
-                original = row[0] if row else None
+            original = _defect_for_key(conn, key, exclude=ev["defect_id"])
             status = "duplicate" if original else ev.get("status", "open")
             conn.execute(
                 "INSERT OR IGNORE INTO defects "
                 "(defect_id, severity, component, repro_steps, root_cause_hypothesis, status, title, "
                 " area, stack_trace, proposed_fix, leverage, dedupe_key, persona, run_id, scenario_id, "
-                " git_sha, evidence, created_at, updated_at) "
-                "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+                " git_sha, evidence, created_at, updated_at, duplicate_of) "
+                "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
                 (
                     ev["defect_id"],
                     ev["severity"],
@@ -490,6 +522,7 @@ class Ledger:
                     ev.get("evidence", ""),
                     ts,
                     ts,
+                    original or "",
                 ),
             )
             conn.execute(
@@ -515,18 +548,11 @@ class Ledger:
                     (original, ts, persona, f"also found by {persona} (logged as {ev['defect_id']})", ev.get("run_id", "")),
                 )
         elif kind == "defect_update":
-            target = conn.execute(
-                "SELECT status, dedupe_key FROM defects WHERE defect_id = ?", (ev["defect_id"],)
-            ).fetchone()
-            if target is not None and target[0] == "duplicate" and target[1]:
-                # Updates aimed at a duplicate belong to the defect it duplicates.
-                row = conn.execute(
-                    "SELECT defect_id FROM defects WHERE dedupe_key = ? AND status <> 'duplicate' "
-                    "ORDER BY created_at, defect_id LIMIT 1",
-                    (target[1],),
-                ).fetchone()
-                if row:
-                    ev = {**ev, "defect_id": row[0]}
+            # Updates aimed at a duplicate belong to the defect it was merged into.
+            ev = {**ev, "defect_id": _primary(conn, ev["defect_id"])}
+            current = conn.execute("SELECT severity FROM defects WHERE defect_id = ?", (ev["defect_id"],)).fetchone()
+            if current is not None and ev.get("severity") and ev["severity"] != current[0]:
+                ev["note"] = f"severity {current[0]} → {ev['severity']}. {ev.get('note', '')}".strip()
             fields = {
                 key: ev[key]
                 for key in (
@@ -563,6 +589,55 @@ class Ledger:
                     ev.get("run_id", ""),
                 ),
             )
+        elif kind == "defect_merge":
+            source, note = ev["defect_id"], ev.get("note", "")
+            target = _primary(conn, ev.get("into", ""))
+            row = conn.execute("SELECT status, occurrences, persona FROM defects WHERE defect_id = ?", (source,)).fetchone()
+            exists = conn.execute("SELECT 1 FROM defects WHERE defect_id = ?", (target,)).fetchone()
+            if row is not None and exists is not None and target != source and row[0] != "duplicate":
+                conn.execute(
+                    "UPDATE defects SET status = 'duplicate', duplicate_of = ?, updated_at = ? WHERE defect_id = ?",
+                    (target, ts, source),
+                )
+                conn.execute("UPDATE defects SET duplicate_of = ? WHERE duplicate_of = ?", (target, source))
+                conn.execute(
+                    "UPDATE defects SET occurrences = occurrences + ?, updated_at = ? WHERE defect_id = ?",
+                    (row[1], ts, target),
+                )
+                _history(conn, source, ts, persona, "duplicate", f"merged into {target}. {note}".strip())
+                _history(conn, target, ts, persona, "", f"merged {source} (found by {row[2]}) into this defect. {note}".strip())
+        elif kind == "defect_unmerge":
+            row = conn.execute(
+                "SELECT status, occurrences, duplicate_of FROM defects WHERE defect_id = ?", (ev["defect_id"],)
+            ).fetchone()
+            if row is not None and row[0] == "duplicate" and row[2]:
+                conn.execute(
+                    "UPDATE defects SET status = 'open', duplicate_of = '', updated_at = ? WHERE defect_id = ?",
+                    (ts, ev["defect_id"]),
+                )
+                conn.execute(
+                    "UPDATE defects SET occurrences = MAX(1, occurrences - ?), updated_at = ? WHERE defect_id = ?",
+                    (row[1], ts, row[2]),
+                )
+                _history(conn, ev["defect_id"], ts, persona, "open", f"separated from {row[2]} again. {ev.get('note', '')}".strip())
+                _history(conn, row[2], ts, persona, "", f"{ev['defect_id']} separated from this defect again. {ev.get('note', '')}".strip())
+        elif kind == "section":
+            if not str(ev.get("body") or "").strip():
+                conn.execute("DELETE FROM report_sections WHERE section_id = ?", (ev["section_id"],))
+            else:
+                conn.execute(
+                    "INSERT OR REPLACE INTO report_sections (section_id, title, body, placement, position, timestamp, persona) "
+                    "VALUES (?, ?, ?, ?, ?, ?, ?)",
+                    (
+                        ev["section_id"],
+                        ev.get("title") or ev["section_id"],
+                        ev["body"],
+                        ev.get("placement") if ev.get("placement") in SECTION_PLACEMENTS else "scorecard",
+                        int(ev.get("position") or 100),
+                        ts,
+                        persona,
+                    ),
+                )
         elif kind == "verdict":
             conn.execute(
                 "INSERT OR REPLACE INTO verdicts (persona, timestamp, recommendation, summary, top_fixes) "
@@ -668,11 +743,10 @@ class Ledger:
         if not key:
             return None
         key = sanitize(key)  # keys are stored masked
-        return self.conn.execute(
-            "SELECT * FROM defects WHERE dedupe_key = ? AND status <> 'duplicate' "
-            "ORDER BY created_at, defect_id LIMIT 1",
-            (key,),
-        ).fetchone()
+        defect_id = _defect_for_key(self.conn, key)  # a merged defect's key leads to the one that carries it
+        if defect_id is None:
+            return None
+        return self.conn.execute("SELECT * FROM defects WHERE defect_id = ?", (defect_id,)).fetchone()
 
     def log_defect(
         self,
@@ -752,6 +826,36 @@ class Ledger:
         event.update({k: v for k, v in fields.items() if v not in (None, "")})
         self.append(persona, event)
 
+    def merge_defect(self, persona: str, defect_id: str, into: str, note: str) -> str:
+        """Mark ``defect_id`` a duplicate of ``into``. Its evidence stays in the ledger and the report."""
+        for candidate in (defect_id, into):
+            if self.conn.execute("SELECT 1 FROM defects WHERE defect_id = ?", (candidate,)).fetchone() is None:
+                raise SystemExit(f"unknown defect {candidate!r}")
+        target = _primary(self.conn, into)
+        if target == defect_id or _primary(self.conn, defect_id) != defect_id:
+            raise SystemExit(f"{defect_id} is already merged, or is the defect that carries {into}")
+        self.append(persona, {"event": "defect_merge", "defect_id": defect_id, "into": target, "note": note})
+        return target
+
+    def unmerge_defect(self, persona: str, defect_id: str, note: str = "") -> None:
+        self.append(persona, {"event": "defect_unmerge", "defect_id": defect_id, "note": note})
+
+    def set_section(
+        self, persona: str, section_id: str, title: str, body: str, placement: str = "scorecard", position: int = 100
+    ) -> None:
+        """Add, replace or (with an empty body) remove a written section of the report."""
+        self.append(
+            persona,
+            {
+                "event": "section",
+                "section_id": section_id,
+                "title": title,
+                "body": body,
+                "placement": placement,
+                "position": position,
+            },
+        )
+
     def set_verdict(
         self,
         persona: str,
@@ -824,6 +928,19 @@ def render_report(conn: sqlite3.Connection) -> str:
     active = [d for d in defects if d["status"] not in CLOSED_STATUSES]
     active.sort(key=lambda d: (severity_rank[d["severity"]], -d["leverage"], -d["occurrences"], d["created_at"]))
     closed = [d for d in defects if d["status"] in CLOSED_STATUSES]
+    merged_into: dict[str, list[sqlite3.Row]] = {}
+    for d in sorted(closed, key=lambda d: d["defect_id"]):
+        if d["status"] == "duplicate" and d["duplicate_of"]:
+            merged_into.setdefault(d["duplicate_of"], []).append(d)
+    sections = conn.execute("SELECT * FROM report_sections ORDER BY position, section_id").fetchall()
+
+    def add_sections(placement: str) -> None:
+        for row in sections:
+            if row["placement"] == placement:
+                out.append(f"### {row['title']}")
+                out.append("")
+                out.append(row["body"].strip())
+                out.append("")
     blockers = [d for d in active if d["severity"] in ("P0-Blocker", "P1-Critical")]
     latest = _latest_runs(conn)
     verdicts = {row["persona"]: row for row in conn.execute("SELECT * FROM verdicts")}
@@ -902,7 +1019,18 @@ def render_report(conn: sqlite3.Connection) -> str:
     out.append(f"| Unresolved P2 UX/friction | {sum(1 for d in active if d['severity'] == 'P2-UX/Friction')} |")
     out.append(f"| Unresolved P3 polish | {sum(1 for d in active if d['severity'] == 'P3-Polish')} |")
     out.append(f"| Fixed, awaiting regression proof | {sum(1 for d in active if d['status'] == 'fixed')} |")
-    out.append(f"| Failing scenarios in latest runs | {failing_latest} |")
+    out.append(f"| Distinct unresolved defects | {len(active)} |")
+    out.append(f"| Reports merged into another defect as duplicates | {sum(len(v) for v in merged_into.values())} |")
+    full = conn.execute(
+        "SELECT * FROM test_runs WHERE persona = 'harness' AND status <> 'RUNNING' ORDER BY timestamp DESC LIMIT 1"
+    ).fetchone()
+    if full is not None:
+        c = _counts(conn, full["run_id"])
+        out.append(
+            f"| Latest harness run `{full['run_id']}` (suites {full['suite']}) | {sum(c.values())} scenarios: "
+            f"{c['PASS']} pass, {c['FAIL'] + c['BLOCKED']} fail, {c['ERROR']} error, {c['SKIP']} skip |"
+        )
+    out.append(f"| Failing scenarios, summed over the latest run of every persona and suite | {failing_latest} |")
     out.append("")
 
     out.append("### Persona coverage")
@@ -942,10 +1070,29 @@ def render_report(conn: sqlite3.Connection) -> str:
     else:
         out.append("No unresolved defects are logged.")
     out.append("")
+    add_sections("scorecard")
 
     # --- defects ---------------------------------------------------------
     out.append("## Defects")
     out.append("")
+    add_sections("defects")
+    triage = conn.execute(
+        "SELECT * FROM defect_history WHERE persona = ? AND note <> '' AND status <> 'duplicate' "
+        "ORDER BY timestamp, defect_id",
+        (TRIAGE_PERSONA,),
+    ).fetchall()
+    if triage:
+        out.append("### Triage decisions")
+        out.append("")
+        out.append("Every merge and severity decision made when the three persona ledgers were combined.")
+        out.append("")
+        out.append("| Defect | Decision and reason |")
+        out.append("| --- | --- |")
+        for h in triage:
+            out.append(f"| {h['defect_id']} | {_cell(h['note'])} |")
+        out.append("")
+        out.append("### All defects")
+        out.append("")
     if not defects:
         out.append("None logged.")
         out.append("")
@@ -954,8 +1101,9 @@ def render_report(conn: sqlite3.Connection) -> str:
         out.append("| --- | --- | --- | --- | --- | --- | --- |")
         for d in active + sorted(closed, key=lambda d: d["defect_id"]):
             area = f" ({d['area']})" if d["area"] else ""
+            status = f"duplicate of {d['duplicate_of']}" if d["status"] == "duplicate" and d["duplicate_of"] else d["status"]
             out.append(
-                f"| {d['defect_id']} | {d['severity']} | {d['component']}{_cell(area)} | {d['status']} | "
+                f"| {d['defect_id']} | {d['severity']} | {d['component']}{_cell(area)} | {status} | "
                 f"{d['occurrences']}× | {_cell(d['title'], 160)} | {d['persona']} |"
             )
         out.append("")
@@ -998,8 +1146,36 @@ def render_report(conn: sqlite3.Connection) -> str:
                 out.append("")
                 for h in history:
                     status = f" → {h['status']}" if h["status"] else ""
-                    out.append(f"- {h['timestamp'][:19]}Z `{h['persona']}`{status}: {_cell(h['note'], 200)}")
+                    limit = 0 if h["persona"] == TRIAGE_PERSONA else 200
+                    out.append(f"- {h['timestamp'][:19]}Z `{h['persona']}`{status}: {_cell(h['note'], limit)}")
                 out.append("")
+            for dup in merged_into.get(d["defect_id"], []):
+                out.append(f"#### Merged report {dup['defect_id']}: {dup['title']}")
+                out.append("")
+                out.append(
+                    f"- Logged as **{dup['severity']}** by `{dup['persona']}` on {dup['created_at'][:19]}Z"
+                    + (f", run `{dup['run_id']}`" if dup["run_id"] else "")
+                    + (f", scenario `{dup['scenario_id']}`" if dup["scenario_id"] else "")
+                    + f", seen {dup['occurrences']}×. Same defect as {d['defect_id']}; kept here as evidence."
+                )
+                if dup["evidence"]:
+                    out.append("- Evidence: " + ", ".join(f"`{p}`" for p in dup["evidence"].splitlines() if p))
+                out.append("")
+                out.append("Repro steps:")
+                out.append("")
+                out.append(_fence(dup["repro_steps"], 3000))
+                out.append("")
+                if dup["root_cause_hypothesis"]:
+                    out.append(f"Root cause hypothesis: {dup['root_cause_hypothesis']}")
+                    out.append("")
+                if dup["proposed_fix"]:
+                    out.append(f"Proposed fix: {dup['proposed_fix']}")
+                    out.append("")
+                if dup["stack_trace"]:
+                    out.append("Stack trace / raw output:")
+                    out.append("")
+                    out.append(_fence(dup["stack_trace"], 2000))
+                    out.append("")
 
     # --- latest scenario results -----------------------------------------
     out.append("## Scenario results (latest run per persona and suite)")
@@ -1309,10 +1485,36 @@ def _build_parser() -> argparse.ArgumentParser:
     update.add_argument("--leverage", type=int, choices=range(1, 6))
     update.add_argument("--note", default="")
     update.add_argument("--run-id", default="")
+    merge = defect_sub.add_parser("merge", help="mark a defect as a duplicate of another; its evidence is kept")
+    merge.add_argument("--persona", default=TRIAGE_PERSONA, help="whose journal records the decision (default: triage)")
+    merge.add_argument("--id", dest="defect_id", required=True, help="the duplicate")
+    merge.add_argument("--into", required=True, help="the defect that stays")
+    merge.add_argument("--note", required=True, help="why they are the same defect")
+    unmerge = defect_sub.add_parser("unmerge", help="undo a merge")
+    unmerge.add_argument("--persona", default=TRIAGE_PERSONA)
+    unmerge.add_argument("--id", dest="defect_id", required=True)
+    unmerge.add_argument("--note", default="")
     listing = defect_sub.add_parser("list")
     listing.add_argument("--all", action="store_true", help="include closed defects")
     show = defect_sub.add_parser("show")
     show.add_argument("defect_id")
+
+    section = sub.add_parser("section", help="add, replace, remove or list written sections of the report")
+    section_sub = section.add_subparsers(dest="section_command", required=True)
+    section_set = section_sub.add_parser("set", help="add or replace a section (Markdown body)")
+    section_set.add_argument("--persona", default=TRIAGE_PERSONA)
+    section_set.add_argument("--id", dest="section_id", required=True)
+    section_set.add_argument("--title", required=True)
+    section_set.add_argument("--under", choices=SECTION_PLACEMENTS, default="scorecard", help="which part of the report")
+    section_set.add_argument("--position", type=int, default=100, help="lower comes first")
+    section_set.add_argument("--body")
+    section_set.add_argument("--file", help="read the body from a file, or - for stdin")
+    section_remove = section_sub.add_parser("remove")
+    section_remove.add_argument("--persona", default=TRIAGE_PERSONA)
+    section_remove.add_argument("--id", dest="section_id", required=True)
+    section_sub.add_parser("list")
+    section_show = section_sub.add_parser("show", help="print a section's Markdown, to edit and set again")
+    section_show.add_argument("--id", dest="section_id", required=True)
 
     secrets = sub.add_parser("secrets", help="find or mask values of configured secrets (never prints one)")
     secrets_sub = secrets.add_subparsers(dest="secrets_command", required=True)
@@ -1434,6 +1636,16 @@ def main(argv: list[str] | None = None) -> int:
                 ledger.write_report()
                 print(f"{args.defect_id} updated")
                 return 0
+            if args.defect_command == "merge":
+                target = ledger.merge_defect(normalize_persona(args.persona), args.defect_id, args.into, args.note.strip())
+                ledger.write_report()
+                print(f"{args.defect_id} merged into {target}")
+                return 0
+            if args.defect_command == "unmerge":
+                ledger.unmerge_defect(normalize_persona(args.persona), args.defect_id, args.note.strip())
+                ledger.write_report()
+                print(f"{args.defect_id} separated again")
+                return 0
             if args.defect_command == "list":
                 query = "SELECT * FROM defects"
                 if not args.all:
@@ -1446,6 +1658,31 @@ def main(argv: list[str] | None = None) -> int:
                 raise SystemExit(f"unknown defect {args.defect_id!r}")
             for key in row.keys():
                 print(f"{key}: {row[key]}")
+            return 0
+
+        if args.command == "section":
+            if args.section_command == "list":
+                for row in ledger.conn.execute("SELECT * FROM report_sections ORDER BY placement DESC, position, section_id"):
+                    print(f"{row['placement']:<10} {row['position']:>4}  {row['section_id']:<24} {row['title']}")
+                return 0
+            if args.section_command == "show":
+                row = ledger.conn.execute(
+                    "SELECT body FROM report_sections WHERE section_id = ?", (args.section_id,)
+                ).fetchone()
+                if row is None:
+                    raise SystemExit(f"unknown section {args.section_id!r}")
+                print(row["body"])
+                return 0
+            persona = normalize_persona(args.persona)
+            if args.section_command == "remove":
+                ledger.set_section(persona, args.section_id, "", "")
+            else:
+                body = _read_text_arg(args.body, args.file).strip()
+                if not body:
+                    raise SystemExit("a section needs a body: --body or --file")
+                ledger.set_section(persona, args.section_id, args.title.strip(), body, args.under, args.position)
+            ledger.write_report()
+            print(f"section {args.section_id} {'removed' if args.section_command == 'remove' else 'saved'}")
             return 0
 
         if args.command == "verdict":
