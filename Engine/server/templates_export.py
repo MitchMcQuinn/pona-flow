@@ -195,7 +195,7 @@ def resolve_selection(space_id: str, selection: dict[str, Any] | None) -> dict[s
         inner = str(payload.get("query_id") or "").strip()
         if inner:
             query_ids.add(inner)
-            nested = catalog.fetch_query_for_compose(inner)
+            nested = catalog.fetch_query_for_compose(inner, space_id)
             if nested and (nested.get("kind") or "") == "sequence":
                 add_sequence(inner)
 
@@ -205,7 +205,7 @@ def resolve_selection(space_id: str, selection: dict[str, Any] | None) -> dict[s
             return
         visited_sequences.add(qid)
         query_ids.add(qid)
-        pkg = catalog.fetch_query_package(qid)
+        pkg = catalog.fetch_query_package(qid, space_id)
         if not pkg:
             return
         cypher = pkg.get("cypher") or []
@@ -258,7 +258,7 @@ def resolve_selection(space_id: str, selection: dict[str, Any] | None) -> dict[s
     # act on the schema graph; sequences only reference STEP labels handled above).
     schema_labels: set[str] = set(sel["schemas"])
     regex_names: set[str] = set()
-    query_rows = _fetch_query_rows(query_ids)
+    query_rows = _fetch_query_rows(space_id, query_ids)
     for row in query_rows:
         if (row.get("kind") or "") == "sequence":
             continue
@@ -424,7 +424,7 @@ def _attr_labels_in_cypher(cypher_list: Any) -> set[str]:
     return labels
 
 
-def _fetch_query_rows(query_ids: set[str]) -> list[dict[str, Any]]:
+def _fetch_query_rows(space_id: str, query_ids: set[str]) -> list[dict[str, Any]]:
     """Full catalog query rows for an explicit id set (non-system only)."""
     ids = [qid for qid in query_ids if qid]
     if not ids:
@@ -444,9 +444,9 @@ def _fetch_query_rows(query_ids: set[str]) -> list[dict[str, Any]]:
                     "SELECT id, name, kind, operation, runtime_enabled, author_selectable, "
                     "triggerable, group_title, cypher, sqlite, parameters, builder_config, "
                     "description, loop_config FROM queries "
-                    f"WHERE kind != 'system' AND id IN ({placeholders}) "
+                    f"WHERE space_id = ? AND kind != 'system' AND id IN ({placeholders}) "
                     "ORDER BY name, id",
-                    chunk,
+                    [(space_id or "").strip(), *chunk],
                 )
                 for row in cur.fetchall():
                     rows.append(

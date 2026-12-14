@@ -211,7 +211,9 @@ export function useSequenceNav(options: {
   }, [composedSequence]);
 
   function persistSequenceOrder(reordered: SequenceSummary[]) {
+    if (!state.spaceId) return;
     reorderSequences(
+      state.spaceId,
       reordered.map((sequence) => ({
         id: sequence.id,
         groupTitle: sequence.groupTitle,

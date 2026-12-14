@@ -426,8 +426,11 @@ def db_delete_row(table: str, pk_values: dict[str, Any]) -> dict[str, Any]:
         }
 
 
-def fetch_saved_queries() -> list[dict[str, Any]]:
-    """List query rows used by STEP query pickers (GET /api/queries)."""
+def fetch_saved_queries(space_id: str) -> list[dict[str, Any]]:
+    """List query rows owned by one space (GET /api/queries)."""
+    sid = (space_id or "").strip()
+    if not sid:
+        return []
     with catalog_connection() as conn:
         tables = list_user_tables(conn)
         if "queries" not in tables:
@@ -435,7 +438,9 @@ def fetch_saved_queries() -> list[dict[str, Any]]:
         _ensure_queries_policy_columns(conn)
         cur = conn.execute(
             "SELECT id, name, kind, operation, runtime_enabled, author_selectable, group_title, cypher, sort_order, description, suspended "
-            "FROM queries ORDER BY sort_order IS NULL, sort_order ASC, name ASC, id ASC"
+            "FROM queries WHERE space_id = ? OR kind = 'system' "
+            "ORDER BY sort_order IS NULL, sort_order ASC, name ASC, id ASC",
+            (sid,),
         )
         rows: list[dict[str, Any]] = []
         for row in cur.fetchall():
@@ -464,18 +469,19 @@ def fetch_saved_queries() -> list[dict[str, Any]]:
         return rows
 
 
-def fetch_query_package(query_id: str) -> dict[str, Any] | None:
+def fetch_query_package(query_id: str, space_id: str) -> dict[str, Any] | None:
     """Load one catalog query row including composed cypher/sqlite arrays."""
     qid = (query_id or "").strip()
-    if not qid:
+    sid = (space_id or "").strip()
+    if not qid or not sid:
         return None
     with catalog_connection() as conn:
         _ensure_queries_policy_columns(conn)
         cur = conn.execute(
             "SELECT id, name, kind, operation, cypher, sqlite, parameters, builder_config, "
             "description, loop_config, group_title "
-            "FROM queries WHERE id = ?",
-            (qid,),
+            "FROM queries WHERE id = ? AND (space_id = ? OR kind = 'system')",
+            (qid, sid),
         )
         row = cur.fetchone()
         if row is None:
@@ -498,7 +504,7 @@ def fetch_query_package(query_id: str) -> dict[str, Any] | None:
             return None
 
 
-def fetch_query_for_compose(query_id: str) -> dict[str, Any] | None:
+def fetch_query_for_compose(query_id: str, space_id: str) -> dict[str, Any] | None:
     """Load a query row's kind/operation/cypher/parameters/loop_config for composition.
 
     ``builder_config`` comes along because a sequence's declared walk — which STEPs and
@@ -506,14 +512,16 @@ def fetch_query_for_compose(query_id: str) -> dict[str, Any] | None:
     the entry step but cannot be scoped from without re-parsing (see sequence_scope).
     """
     qid = (query_id or "").strip()
-    if not qid:
+    sid = (space_id or "").strip()
+    if not qid or not sid:
         return None
     with catalog_connection() as conn:
         _ensure_queries_policy_columns(conn)
         cur = conn.execute(
             "SELECT id, name, kind, operation, cypher, parameters, runtime_enabled, triggerable, "
-            "suspended, loop_config, builder_config FROM queries WHERE id = ?",
-            (qid,),
+            "suspended, loop_config, builder_config FROM queries "
+            "WHERE id = ? AND (space_id = ? OR kind = 'system')",
+            (qid, sid),
         )
         row = cur.fetchone()
         if row is None:
@@ -538,24 +546,25 @@ def fetch_query_for_compose(query_id: str) -> dict[str, Any] | None:
             return None
 
 
-def find_query_by_name(name: str) -> dict[str, Any] | None:
+def find_query_by_name(name: str, space_id: str) -> dict[str, Any] | None:
     """A catalog query with this name. A sequence wins over an operation with the same name."""
     token = (name or "").strip()
-    if not token:
+    sid = (space_id or "").strip()
+    if not token or not sid:
         return None
     with catalog_connection() as conn:
         row = conn.execute(
             """
             SELECT id FROM queries
-            WHERE name = ?
+            WHERE name = ? AND (space_id = ? OR kind = 'system')
             ORDER BY CASE kind WHEN 'sequence' THEN 0 WHEN 'operation' THEN 1 ELSE 2 END, id
             LIMIT 1
             """,
-            (token,),
+            (token, sid),
         ).fetchone()
     if row is None:
         return None
-    return fetch_query_for_compose(str(row[0]))
+    return fetch_query_for_compose(str(row[0]), sid)
 
 
 def insert_state_package(
@@ -1833,6 +1842,7 @@ def _json_object_for_catalog(value: str | None) -> str:
 
 # Policy / metadata columns added to the ``queries`` table over time (legacy DBs).
 _QUERIES_POLICY_COLUMNS = (
+    ("space_id", "TEXT NOT NULL DEFAULT ''"),
     ("kind", "TEXT NOT NULL DEFAULT 'user'"),
     ("operation", "TEXT NOT NULL DEFAULT 'read'"),
     ("runtime_enabled", "INTEGER NOT NULL DEFAULT 1"),
@@ -1862,7 +1872,40 @@ def ensure_queries_policy_columns(conn: sqlite3.Connection) -> None:
     if changed:
         conn.commit()
     if sqlite_util.table_exists(conn, "queries"):
+        conn.execute(
+            "CREATE INDEX IF NOT EXISTS idx_queries_space ON queries(space_id)"
+        )
+        _backfill_query_space_ids(conn)
+        conn.commit()
+    if sqlite_util.table_exists(conn, "queries"):
         _queries_policy_ensured.add(path)
+
+
+def _backfill_query_space_ids(conn: sqlite3.Connection) -> None:
+    """Assign legacy query rows from their globally unique registered graph labels."""
+    rows = conn.execute(
+        "SELECT id, cypher FROM queries WHERE space_id IS NULL OR space_id = ''"
+    ).fetchall()
+    if not rows or not sqlite_util.table_exists(conn, "spaces"):
+        return
+    owners: dict[str, set[str]] = {}
+    for row in conn.execute("SELECT id, labels FROM spaces").fetchall():
+        for label in spaces.parse_space_labels_column(row[1]):
+            owners.setdefault(label, set()).add(str(row[0]))
+    for query_id, raw_cypher in rows:
+        labels = [
+            str(label).strip()
+            for label in cypher_utils.ATTR_LABEL_RE.findall(str(raw_cypher or ""))
+            if str(label).strip()
+        ]
+        candidates: set[str] = set()
+        for label in labels:
+            candidates.update(owners.get(label, set()))
+        if len(candidates) == 1:
+            conn.execute(
+                "UPDATE queries SET space_id = ? WHERE id = ?",
+                (next(iter(candidates)), query_id),
+            )
 
 
 # Backwards-compatible alias (external callers used the private name).
@@ -1898,6 +1941,7 @@ def queries_catalog_triggerable_int(catalog: dict[str, Any] | None) -> int:
 
 def upsert_queries_catalog_row(
     row_id: str,
+    space_id: str,
     name: str,
     cypher: list[str],
     sqlite: list[str],
@@ -1914,13 +1958,26 @@ def upsert_queries_catalog_row(
 ) -> dict[str, Any]:
     """Insert or update a row in the catalog queries table (data.db)."""
     rid = (row_id or "").strip()
+    sid = (space_id or "").strip()
     if not rid:
         raise ValueError("queries catalog id is required")
+    if not sid:
+        raise ValueError("queries catalog space_id is required")
     with catalog_connection() as conn:
         tables = list_user_tables(conn)
         if "queries" not in tables:
             raise ValueError("queries table not found in catalog database")
         _ensure_queries_policy_columns(conn)
+        existing_owner = conn.execute(
+            "SELECT space_id, kind FROM queries WHERE id = ?", (rid,)
+        ).fetchone()
+        if existing_owner:
+            owner = str(existing_owner[0] or "")
+            existing_kind = str(existing_owner[1] or "")
+            if existing_kind == "system":
+                raise ValueError("system queries cannot be changed through this endpoint")
+            if owner not in ("", sid):
+                raise ValueError("query id is already owned by another space")
         group_title_val = (group_title or "").strip() or None
         cypher_json = json.dumps([str(s) for s in cypher if str(s).strip()])
         sqlite_json = json.dumps(_entity_sqlite_for_catalog(sqlite))
@@ -1928,6 +1985,8 @@ def upsert_queries_catalog_row(
         kind_val = (kind or "user").strip().lower()
         if kind_val not in ("system", "user", "operation", "sequence"):
             kind_val = "user"
+        if kind_val == "system":
+            raise ValueError("system queries cannot be created through this endpoint")
         operation_val = (operation or "read").strip().lower()
         if operation_val not in ("create", "read", "update", "delete"):
             operation_val = "read"
@@ -1940,12 +1999,13 @@ def upsert_queries_catalog_row(
         cur = conn.execute(
             """
             INSERT INTO queries (
-              id, name, kind, operation, runtime_enabled, author_selectable,
+              id, space_id, name, kind, operation, runtime_enabled, author_selectable,
               triggerable, group_title, cypher, sqlite, parameters, builder_config,
               description, loop_config, creation_date, modified_date
             )
-            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, datetime('now'), datetime('now'))
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, datetime('now'), datetime('now'))
             ON CONFLICT(id) DO UPDATE SET
+              space_id = excluded.space_id,
               name = excluded.name,
               kind = excluded.kind,
               operation = excluded.operation,
@@ -1963,6 +2023,7 @@ def upsert_queries_catalog_row(
             """,
             (
                 rid,
+                sid,
                 (name or "").strip(),
                 kind_val,
                 operation_val,
@@ -1982,21 +2043,25 @@ def upsert_queries_catalog_row(
         return {"id": rid, "rowcount": cur.rowcount}
 
 
-def update_query_description(query_id: str, description: str) -> dict[str, Any]:
+def update_query_description(
+    query_id: str, description: str, space_id: str
+) -> dict[str, Any]:
     """Update only a query's ``description`` (post-hoc edit of a saved sequence/operation).
 
     A focused write so editing prose never has to round-trip (and risk clobbering) the
     composed cypher/parameters/builder_config. Returns the trimmed value stored.
     """
     qid = (query_id or "").strip()
+    sid = (space_id or "").strip()
     if not qid:
         raise ValueError("query id is required")
     description_val = (description or "").strip()
     with catalog_connection() as conn:
         _ensure_queries_policy_columns(conn)
         cur = conn.execute(
-            "UPDATE queries SET description = ?, modified_date = datetime('now') WHERE id = ?",
-            (description_val, qid),
+            "UPDATE queries SET description = ?, modified_date = datetime('now') "
+            "WHERE id = ? AND space_id = ?",
+            (description_val, qid, sid),
         )
         if cur.rowcount == 0:
             raise ValueError(f"Unknown query id: {qid!r}")
@@ -2005,7 +2070,7 @@ def update_query_description(query_id: str, description: str) -> dict[str, Any]:
 
 
 def _set_suspended_rows(
-    ids: list[str], suspended: bool, kind: str
+    space_id: str, ids: list[str], suspended: bool, kind: str
 ) -> dict[str, Any]:
     """Flip the ``suspended`` flag on a batch of ``queries`` rows of a given ``kind``.
 
@@ -2014,6 +2079,9 @@ def _set_suspended_rows(
     Returns the ids whose flag actually changed.
     """
     norm = sorted({(sid or "").strip() for sid in ids if (sid or "").strip()})
+    owner = (space_id or "").strip()
+    if not owner:
+        raise ValueError("space_id is required")
     if not norm:
         return {"changed": []}
     value = 1 if suspended else 0
@@ -2022,47 +2090,52 @@ def _set_suspended_rows(
         placeholders = ",".join("?" * len(norm))
         sel = conn.execute(
             f"SELECT id FROM queries WHERE id IN ({placeholders}) "
-            f"AND kind = ? AND suspended != ?",
-            (*norm, kind, value),
+            f"AND kind = ? AND space_id = ? AND suspended != ?",
+            (*norm, kind, owner, value),
         )
         changed = [(r[0] or "").strip() for r in sel.fetchall() if (r[0] or "").strip()]
         if changed:
             ch_placeholders = ",".join("?" * len(changed))
             conn.execute(
                 f"UPDATE queries SET suspended = ?, modified_date = datetime('now') "
-                f"WHERE id IN ({ch_placeholders})",
-                (value, *changed),
+                f"WHERE id IN ({ch_placeholders}) AND space_id = ?",
+                (value, *changed, owner),
             )
             conn.commit()
         return {"changed": changed}
 
 
-def set_sequences_suspended(sequence_ids: list[str], suspended: bool) -> dict[str, Any]:
+def set_sequences_suspended(
+    space_id: str, sequence_ids: list[str], suspended: bool
+) -> dict[str, Any]:
     """Set the ``suspended`` flag on a batch of sequence rows."""
-    return _set_suspended_rows(sequence_ids, suspended, "sequence")
+    return _set_suspended_rows(space_id, sequence_ids, suspended, "sequence")
 
 
-def set_operations_suspended(operation_ids: list[str], suspended: bool) -> dict[str, Any]:
+def set_operations_suspended(
+    space_id: str, operation_ids: list[str], suspended: bool
+) -> dict[str, Any]:
     """Set the ``suspended`` flag on a batch of operation rows (standalone INSTANCE ops)."""
-    return _set_suspended_rows(operation_ids, suspended, "operation")
+    return _set_suspended_rows(space_id, operation_ids, suspended, "operation")
 
 
-def fetch_suspended_query_ids(kind: str) -> set[str]:
+def fetch_suspended_query_ids(space_id: str, kind: str) -> set[str]:
     """All ids of a given ``kind`` currently flagged suspended (used to recompute on re-save)."""
     with catalog_connection() as conn:
         _ensure_queries_policy_columns(conn)
         cur = conn.execute(
-            "SELECT id FROM queries WHERE kind = ? AND suspended = 1", (kind,)
+            "SELECT id FROM queries WHERE space_id = ? AND kind = ? AND suspended = 1",
+            ((space_id or "").strip(), kind),
         )
         return {(row[0] or "").strip() for row in cur.fetchall() if (row[0] or "").strip()}
 
 
-def fetch_suspended_sequence_ids() -> set[str]:
+def fetch_suspended_sequence_ids(space_id: str) -> set[str]:
     """All sequence ids currently flagged suspended (used to recompute on re-save)."""
-    return fetch_suspended_query_ids("sequence")
+    return fetch_suspended_query_ids(space_id, "sequence")
 
 
-def delete_sequence(sequence_id: str) -> dict[str, Any]:
+def delete_sequence(sequence_id: str, space_id: str) -> dict[str, Any]:
     """Remove only a sequence's definition (the catalog ``queries`` row, kind = 'sequence')
     plus its composed ``state`` packages — a "remove from the nav" delete that leaves the
     underlying STEP nodes / graph patterns intact.
@@ -2072,11 +2145,13 @@ def delete_sequence(sequence_id: str) -> dict[str, Any]:
     used to drop a plain operation row.
     """
     sid = (sequence_id or "").strip()
-    if not sid:
+    owner = (space_id or "").strip()
+    if not sid or not owner:
         raise ValueError("sequence id is required")
     with catalog_connection() as conn:
         cur = conn.execute(
-            "DELETE FROM queries WHERE id = ? AND kind = 'sequence'", (sid,)
+            "DELETE FROM queries WHERE id = ? AND kind = 'sequence' AND space_id = ?",
+            (sid, owner),
         )
         queries_deleted = cur.rowcount
         if queries_deleted == 0:
@@ -2093,7 +2168,7 @@ def delete_sequence(sequence_id: str) -> dict[str, Any]:
         }
 
 
-def reorder_queries(items: list[dict[str, Any]]) -> dict[str, Any]:
+def reorder_queries(space_id: str, items: list[dict[str, Any]]) -> dict[str, Any]:
     """Persist nav-bar drag ordering: set each row's sort_order and group_title.
 
     ``items`` is the ordered list of ``{"id", "group_title", "sort_order"}`` from the
@@ -2118,8 +2193,8 @@ def reorder_queries(items: list[dict[str, Any]]) -> dict[str, Any]:
                 sort_order = index
             cur = conn.execute(
                 "UPDATE queries SET sort_order = ?, group_title = ?, "
-                "modified_date = datetime('now') WHERE id = ?",
-                (sort_order, group_title, row_id),
+                "modified_date = datetime('now') WHERE id = ? AND space_id = ?",
+                (sort_order, group_title, row_id, (space_id or "").strip()),
             )
             updated += cur.rowcount
         conn.commit()

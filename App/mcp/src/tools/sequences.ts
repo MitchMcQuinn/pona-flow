@@ -402,7 +402,7 @@ export function registerSequenceTools(server: McpServer, config: McpConfig): voi
     async (args) =>
       guard(async () => {
         const spaceId = resolveSpaceId(config, args.space_id);
-        const pkg = await connector.fetchQueryPackage(args.sequence_id);
+        const pkg = await connector.fetchQueryPackage(args.sequence_id, spaceId);
         const stored = pkg.builder_config as unknown as BuilderConfig | undefined;
 
         let query: QueryObject;

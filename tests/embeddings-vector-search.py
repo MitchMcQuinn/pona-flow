@@ -56,7 +56,11 @@ class CypherRecorder:
         self.responses = responses or {}
 
     def __call__(
-        self, space_id: str, cypher: str, params: dict[str, Any] | None = None
+        self,
+        space_id: str,
+        cypher: str,
+        params: dict[str, Any] | None = None,
+        **_kwargs: Any,
     ) -> dict[str, Any]:
         self.calls.append((cypher, dict(params or {})))
         for needle, payload in self.responses.items():

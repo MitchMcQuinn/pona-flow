@@ -65,9 +65,13 @@ import {
 import { useToast } from "../Toast";
 import "./builder.css";
 
-function loadSavedQueries(dispatch: ReturnType<typeof useBuilder>["dispatch"]) {
+function loadSavedQueries(
+  spaceId: string | null,
+  dispatch: ReturnType<typeof useBuilder>["dispatch"]
+) {
+  if (!spaceId) return;
   connector
-    .fetchSavedQueries()
+    .fetchSavedQueries(spaceId)
     .then((rows) => {
       dispatch({
         type: "SET_SAVED_QUERIES",
@@ -154,7 +158,7 @@ function EditOperationActions({
     dispatch({ type: "SET_STATUS", message: "saving step…", kind: "info" });
     try {
       const result = await updateQueryOperation(state);
-      loadSavedQueries(dispatch);
+      loadSavedQueries(state.spaceId, dispatch);
       dispatch({ type: "DATA_CHANGED" });
       // Re-saving an INSTANCE operation against the current SCHEMA can lift the suspension on it
       // (and on any sequence whose steps reference it). Refresh the nav so the red highlighting
@@ -238,7 +242,7 @@ function MutationRunActions({
         const result = await runCreate(state);
         const graphResult = createResponseToRunResult(result);
         if (graphResult) onResult?.(graphResult);
-        loadSavedQueries(dispatch);
+        loadSavedQueries(state.spaceId, dispatch);
         if (
           state.spaceId &&
           (state.query.match[0]?.label === "STEP" || state.query.match[0]?.label === "SCHEMA")
@@ -284,7 +288,7 @@ function MutationRunActions({
           description: values.description,
           addAsSequence: true
         });
-        loadSavedQueries(dispatch);
+        loadSavedQueries(state.spaceId, dispatch);
         if (state.spaceId) {
           refreshSpaceLabels(state.spaceId, dispatch);
         }
@@ -304,7 +308,7 @@ function MutationRunActions({
         runtimeEnabled: true,
         addAsSequence: true
       });
-      loadSavedQueries(dispatch);
+      loadSavedQueries(state.spaceId, dispatch);
       if (state.spaceId) {
         refreshSpaceLabels(state.spaceId, dispatch);
       }
@@ -835,7 +839,7 @@ function BuilderBody({
     if (!editSeed) return;
     let cancelled = false;
     connector
-      .fetchQueryPackage(editSeed.sequenceId)
+      .fetchQueryPackage(editSeed.sequenceId, state.spaceId!)
       .then((pkg) => {
         if (cancelled) return;
         setSequenceLoop(readLoopConfig(pkg.loop_config));
@@ -978,7 +982,7 @@ function BuilderBody({
         const queryId = (row.sequencial_properties?.query_id || "").trim();
         if (queryId) {
           // Operation-backed STEP: reload the saved operation into the locked edit view.
-          const pkg = await connector.fetchQueryPackage(queryId);
+          const pkg = await connector.fetchQueryPackage(queryId, state.spaceId!);
           if (cancelled) return;
           const config = configForVisualEdit({
             id: queryId,
@@ -1075,7 +1079,7 @@ function BuilderBody({
 
   // Load reference data once on mount.
   useEffect(() => {
-    loadSavedQueries(dispatch);
+    loadSavedQueries(state.spaceId, dispatch);
 
     // Regex patterns power string-format validation in property editors. Served by
     // the authenticated /api/regex route (not the instance-admin-only /api/db editor).
@@ -1332,7 +1336,7 @@ function BuilderBody({
           <MutationRunActions onResult={onResult} onSequenceCreated={onSequenceCreated} />
           <QueryRunActions
             onResult={onResult}
-            onQueriesReload={() => loadSavedQueries(dispatch)}
+            onQueriesReload={() => loadSavedQueries(state.spaceId, dispatch)}
             onSequenceCreated={onSequenceCreated}
             onNavRefresh={onNavRefresh}
           />

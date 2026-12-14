@@ -39,7 +39,7 @@ from typing import Any
 
 from starlette.requests import Request
 
-from . import auth, rbac, sequence_service, spaces
+from . import auth, catalog, rbac, sequence_service, spaces
 from .auth import Principal
 
 try:  # The MCP SDK is an optional dependency (see requirements.txt).
@@ -169,6 +169,8 @@ def run_tool(
     seq_id = (sequence_id or "").strip()
     if not seq_id:
         return {"status": "error", "message": "missing sequence id"}
+    if catalog.fetch_query_for_compose(seq_id, space_id) is None:
+        return {"status": "error", "message": "sequence not found"}
     if not _allowed_to_run(principal, space_id, seq_id):
         return {"status": "error", "message": "You are not permitted to run this sequence."}
     args = dict(arguments or {})
@@ -272,6 +274,8 @@ def _build_server() -> Any:
             result: dict[str, Any] = {"status": "error", "message": "unauthenticated"}
         else:
             result = run_tool(principal, space_id, name, arguments or {})
+        if result.get("status") == "error":
+            raise ValueError(str(result.get("message") or "tool call refused"))
         return [mcp_types.TextContent(type="text", text=json.dumps(result, default=str))]
 
     return server

@@ -164,8 +164,8 @@ async function syncPairedOperationTitle(opts: {
   operationId: string;
   title: string;
 }): Promise<void> {
-  const pkg = await connector.fetchQueryPackage(opts.operationId);
-  const rows = await connector.fetchSavedQueries();
+  const pkg = await connector.fetchQueryPackage(opts.operationId, opts.spaceId);
+  const rows = await connector.fetchSavedQueries(opts.spaceId);
   const meta = rows.find((row) => row.id === opts.operationId);
   const snapshot = pkg.builder_config;
   const operation = (
@@ -208,7 +208,7 @@ export async function syncOneStepSequenceSharedTitle(
   const operationId = await operationIdForStepLabel(spaceId, entryLabel);
   if (!operationId || operationId === sequenceId) return null;
   try {
-    const rows = await connector.fetchSavedQueries();
+    const rows = await connector.fetchSavedQueries(spaceId);
     const meta = rows.find((row) => row.id === operationId);
     if (meta && meta.kind !== "operation") return null;
   } catch {
@@ -229,7 +229,7 @@ async function syncPairedOneStepSequence(opts: {
   wrapLabel: string;
   rewriteMatch: boolean;
 }): Promise<void> {
-  const pkg = await connector.fetchQueryPackage(opts.sequenceId);
+  const pkg = await connector.fetchQueryPackage(opts.sequenceId, opts.spaceId);
   const cypher = opts.rewriteMatch
     ? [composer.composeOneStepSequenceCypher({ name: opts.wrapLabel })].filter(
         (stmt): stmt is string => Boolean(stmt)
@@ -282,7 +282,7 @@ export async function maybeRetargetOperationWrap(
     }
   }
   const matchLabel = current;
-  const rows = await connector.fetchSavedQueries();
+  const rows = await connector.fetchSavedQueries(spaceId);
   const paired = pairedOneStepSequences(rows, matchLabel);
   const multiStepReferencesWrap = rows.some(
     (row) =>

@@ -692,7 +692,7 @@ def compose_space(loop_config: dict, adjacency_pairs, queries=None, step_queries
     execution_compose._load_step_adjacency = (  # type: ignore[assignment]
         lambda space_id, ents=None: adjacency
     )
-    catalog.fetch_query_for_compose = lambda qid: rows.get((qid or "").strip())  # type: ignore[assignment]
+    catalog.fetch_query_for_compose = lambda qid, space_id: rows.get((qid or "").strip())  # type: ignore[assignment]
     return execution_compose.compose_execution_package("SP_TEST", "SEQ")
 
 

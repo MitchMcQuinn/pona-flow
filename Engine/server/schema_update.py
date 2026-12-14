@@ -172,6 +172,7 @@ def _apply_index_changes(
                     space_id,
                     f"CREATE INDEX {name} IF NOT EXISTS FOR {target} ON ({ref})",
                     {},
+                    scope=False,
                 )
                 created += 1
             except Exception:
@@ -179,7 +180,9 @@ def _apply_index_changes(
         elif was and not now:
             name = _index_name(al, key, is_relationship)
             try:
-                graph.run_cypher_for_space(space_id, f"DROP INDEX {name} IF EXISTS", {})
+                graph.run_cypher_for_space(
+                    space_id, f"DROP INDEX {name} IF EXISTS", {}, scope=False
+                )
                 dropped += 1
             except Exception:
                 pass
@@ -446,7 +449,7 @@ def _embedding_include_changed(
 
 
 def find_affected_create_instance_operations(
-    attributive_label: str,
+    space_id: str, attributive_label: str,
 ) -> list[dict[str, Any]]:
     """
     Reverse index: create-INSTANCE operations in the catalog that target *attributive_label*.
@@ -463,7 +466,8 @@ def find_affected_create_instance_operations(
         catalog.ensure_queries_policy_columns(conn)
         cur = conn.execute(
             "SELECT id, name, operation, runtime_enabled, group_title, cypher, builder_config "
-            "FROM queries WHERE kind = 'operation' AND operation = 'create'"
+            "FROM queries WHERE space_id = ? AND kind = 'operation' AND operation = 'create'",
+            ((space_id or "").strip(),),
         )
         rows = cur.fetchall()
     finally:

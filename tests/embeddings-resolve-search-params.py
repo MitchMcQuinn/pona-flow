@@ -211,7 +211,7 @@ def fake_run_cypher(space_id: str, cypher: str, params: dict[str, Any] | None = 
 
 
 execution_run.graph.run_cypher_for_space = fake_run_cypher  # type: ignore[assignment]
-execution_run.catalog.fetch_query_for_compose = lambda query_id: {  # type: ignore[assignment]
+execution_run.catalog.fetch_query_for_compose = lambda query_id, space_id: {  # type: ignore[assignment]
     "cypher": [VECTOR_CYPHER],
     "operation": "read",
     "runtime_enabled": 1,
@@ -304,7 +304,7 @@ check("blank named k falls back to the default", blank_k["topK"] == emb.SEARCH_D
 
 
 # --- sequence query step passes the declared rows ---------------------------
-execution_run.catalog.fetch_query_for_compose = lambda query_id: {  # type: ignore[assignment]
+execution_run.catalog.fetch_query_for_compose = lambda query_id, space_id: {  # type: ignore[assignment]
     "cypher": [NAMED_CYPHER],
     "operation": "read",
     "runtime_enabled": 1,

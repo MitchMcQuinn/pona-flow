@@ -76,12 +76,14 @@ export function registerIntrospectionTools(server: McpServer, config: McpConfig)
           .enum(["operation", "sequence", "system", "all"])
           .optional()
           .describe("Catalog kind to include; defaults to all."),
+        ...spaceArg,
       },
       annotations: { readOnlyHint: true },
     },
-    async ({ kind }) =>
+    async ({ kind, space_id }) =>
       guard(async () => {
-        const rows = await connector.fetchSavedQueries();
+        const spaceId = resolveSpaceId(config, space_id);
+        const rows = await connector.fetchSavedQueries(spaceId);
         const wanted = kind && kind !== "all" ? kind : null;
         return {
           ok: true,
@@ -108,12 +110,14 @@ export function registerIntrospectionTools(server: McpServer, config: McpConfig)
         "(the declarative QueryObject snapshot). Pass that snapshot back to update_operation to edit it.",
       inputSchema: {
         operation_id: z.string().describe("Catalog id of the operation or sequence."),
+        ...spaceArg,
       },
       annotations: { readOnlyHint: true },
     },
-    async ({ operation_id }) =>
+    async ({ operation_id, space_id }) =>
       guard(async () => {
-        const pkg = await connector.fetchQueryPackage(operation_id);
+        const spaceId = resolveSpaceId(config, space_id);
+        const pkg = await connector.fetchQueryPackage(operation_id, spaceId);
         return { ok: true, operation: pkg };
       })
   );
@@ -135,7 +139,7 @@ export function registerIntrospectionTools(server: McpServer, config: McpConfig)
     async ({ sequence_id, space_id }) =>
       guard(async () => {
         const spaceId = resolveSpaceId(config, space_id);
-        const pkg = await connector.fetchQueryPackage(sequence_id);
+        const pkg = await connector.fetchQueryPackage(sequence_id, spaceId);
         const entryLabel = parseSequenceEntryLabel(pkg.cypher);
         const chain = entryLabel ? await walkStepChain(spaceId, entryLabel) : [];
         const parameterValues = parseSequenceParameterValues(pkg.parameters);

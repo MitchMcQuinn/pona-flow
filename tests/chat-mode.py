@@ -214,8 +214,8 @@ class ChatModeTest(unittest.TestCase):
             [item["kind"] for item in result["authoring_pending"]],
             ["upsert_query", "upsert_query", "create_transition"],
         )
-        self.assertIsNone(catalog.find_query_by_name("Log shipment"))
-        self.assertIsNone(catalog.find_query_by_name("Ship it"))
+        self.assertIsNone(catalog.find_query_by_name("Log shipment", self.space_id))
+        self.assertIsNone(catalog.find_query_by_name("Ship it", self.space_id))
         self.assertIsNone(catalog.get_console("ID_console_desk"))
         with self.assertRaises(ValueError):
             chat_apply._apply_one(self.principal, self.space_id, operation)
@@ -223,6 +223,7 @@ class ChatModeTest(unittest.TestCase):
     def test_accepted_chat_operation_is_filed_when_the_space_loads(self) -> None:
         catalog.upsert_queries_catalog_row(
             "ID_op_world",
+            self.space_id,
             "INIT_POPULATION_WORLD",
             ["RETURN 1"],
             [],
@@ -258,7 +259,7 @@ class ChatModeTest(unittest.TestCase):
 
         with patch.object(packages, "execute_create_package", fake_execute):
             operation_nav.publish_chat_operations(self.space_id)
-        sequence = catalog.find_query_by_name("INIT_POPULATION_WORLD")
+        sequence = catalog.find_query_by_name("INIT_POPULATION_WORLD", self.space_id)
         self.assertEqual(sequence["kind"], "sequence")
         self.assertIn("INIT_POPULATION_WORLD", sequence["cypher"][0])
 
@@ -914,7 +915,7 @@ class ChatModeTest(unittest.TestCase):
         self.assertNotIn("proposal", kinds)
 
     def test_ephemeral_console_stays_closed_when_a_module_would_show_the_shape_note(self) -> None:
-        def resolve(ref: str):
+        def resolve(_space_id: str, ref: str):
             if ref in ("READ_OPEN", "OP_open"):
                 return {"id": "OP_open", "name": "READ_OPEN", "kind": "operation", "operation": "read"}
             raise console_service.ConsoleRunError("sequence was not found")
@@ -958,7 +959,7 @@ class ChatModeTest(unittest.TestCase):
         self.assertIn("check_console_modules", chat_agent._BUILDER)
 
     def test_proposal_rejects_a_module_that_would_show_the_shape_note(self) -> None:
-        def resolve(ref: str):
+        def resolve(_space_id: str, ref: str):
             if ref in ("READ_OPEN", "OP_open"):
                 return {"id": "OP_open", "name": "READ_OPEN", "kind": "operation", "operation": "read"}
             raise console_service.ConsoleRunError("sequence was not found")

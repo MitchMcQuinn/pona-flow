@@ -215,7 +215,7 @@ def _execute_query_step(
     space_id: str, query_id: str, resolved: dict[str, Any]
 ) -> dict[str, Any]:
     """Run a referenced query's stored cypher with resolved params; return its response."""
-    referenced = catalog.fetch_query_for_compose(query_id)
+    referenced = catalog.fetch_query_for_compose(query_id, space_id)
     if not referenced:
         return {}
     # Runtime policy is enforced at compose time for the top-level sequence only;
@@ -1244,6 +1244,9 @@ def run_execution(
         }
 
     package = row.get("package") or {}
+    package_space = str(package.get("space_id") or "").strip()
+    if not package_space or package_space != (space_id or "").strip():
+        raise PermissionError("Run state does not belong to this space.")
     steps_list = package.get("steps") or []
     steps_by_id = {
         str(s.get("id")): s for s in steps_list if isinstance(s, dict) and s.get("id")

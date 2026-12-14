@@ -154,6 +154,8 @@ async def sequence_compose(
     # Composing walks the STEP chain (a read), and the resulting package may only be
     # run if the principal can run that sequence.
     auth.require_flow(principal, space_id, "read", "STEP")
+    if catalog.fetch_query_for_compose(query_id, space_id) is None:
+        raise HTTPException(404, "sequence not found")
     auth.require_sequence_run(principal, space_id, query_id)
     try:
         return execution.compose_and_store(space_id, query_id, owner_id=principal.user_id)
@@ -207,9 +209,12 @@ async def sequence_run(
     if not state_id:
         raise bad_request("state_id is required")
     auth.require_space_access(principal, space_id)
+    stored = catalog.fetch_state_package(state_id)
+    stored_space = str((stored or {}).get("package", {}).get("space_id") or "").strip()
+    if not stored or stored_space != space_id:
+        raise HTTPException(404, "state not found")
     # Gate on the sequence behind this state package (superadmin/owner bypass inside).
     if not principal.is_superadmin:
-        stored = catalog.fetch_state_package(state_id)
         seq_id = str((stored or {}).get("package", {}).get("sequence_query_id") or "").strip()
         if seq_id:
             auth.require_sequence_run(principal, space_id, seq_id)
@@ -253,8 +258,9 @@ def sequence_status(
         raise HTTPException(404, "state not found")
     package = row.get("package") or {}
     space_id = str(package.get("space_id") or "").strip()
-    if space_id:
-        auth.require_space_access(principal, space_id)
+    if not space_id:
+        raise HTTPException(404, "state not found")
+    auth.require_space_access(principal, space_id)
     status = str(row.get("status") or "inactive")
     progress = row.get("progress") if isinstance(row.get("progress"), dict) else {}
     wait = progress.get("wait") if isinstance((progress or {}).get("wait"), dict) else {}
@@ -287,8 +293,16 @@ async def sequence_stop(
     auth.require_space_access(principal, space_id)
     state_id = str(body.get("state_id") or "").strip()
     sequence_id = str(body.get("sequence_id") or "").strip()
-    if state_id and not principal.is_superadmin:
+    if state_id:
         stored = catalog.fetch_state_package(state_id)
+        stored_space = str(
+            (stored or {}).get("package", {}).get("space_id") or ""
+        ).strip()
+        if not stored or stored_space != space_id:
+            raise HTTPException(404, "state not found")
+    if sequence_id and catalog.fetch_query_for_compose(sequence_id, space_id) is None:
+        raise HTTPException(404, "sequence not found")
+    if state_id and not principal.is_superadmin:
         seq_id = str((stored or {}).get("package", {}).get("sequence_query_id") or "").strip()
         if seq_id:
             auth.require_sequence_run(principal, space_id, seq_id)

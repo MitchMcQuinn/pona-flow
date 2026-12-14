@@ -19,13 +19,17 @@ class ConsoleRunError(Exception):
         self.status_code = status_code
 
 
-def resolve_console_target(ref: str) -> dict[str, Any]:
+def resolve_console_target(space_id: str, ref: str) -> dict[str, Any]:
     """The sequence or read operation a module named, by catalog id or by name."""
     token = (ref or "").strip()
     if not token:
         raise ConsoleRunError("sequenceId is required")
-    direct = catalog.fetch_query_for_compose(token)
-    query = direct if direct is not None else catalog.find_query_by_name(token)
+    direct = catalog.fetch_query_for_compose(token, space_id)
+    query = (
+        direct
+        if direct is not None
+        else catalog.find_query_by_name(token, space_id)
+    )
     if query is None:
         raise ConsoleRunError("sequence was not found")
     return query
@@ -49,7 +53,7 @@ def execute_console_sequence(
     run_params = dict(params or {})
     run_params.setdefault("console_id", cid)
     run_params.setdefault("view_id", (view_id or "").strip())
-    query = resolve_console_target(seq)
+    query = resolve_console_target(sid, seq)
     query_kind = str(query.get("kind") or "")
     if query_kind == "operation":
         operation = str(query.get("operation") or "")
@@ -116,13 +120,13 @@ def _first_text(source: dict[str, Any], keys: tuple[str, ...]) -> str:
     return ""
 
 
-def _resolved_sequence_id(ref: str) -> str:
+def _resolved_sequence_id(space_id: str, ref: str) -> str:
     """Catalog id for a sequence or operation name. Missing names stay blank."""
     token = (ref or "").strip()
     if not token:
         return ""
     try:
-        query = resolve_console_target(token)
+        query = resolve_console_target(space_id, token)
     except ConsoleRunError:
         return token
     kind = str(query.get("kind") or "")
@@ -130,15 +134,15 @@ def _resolved_sequence_id(ref: str) -> str:
         return str(query.get("id") or "")
     if kind != "operation":
         return ""
-    named = catalog.find_query_by_name(str(query.get("name") or ""))
+    named = catalog.find_query_by_name(str(query.get("name") or ""), space_id)
     if named and str(named.get("kind") or "") == "sequence":
         return str(named.get("id") or "")
     return str(query.get("id") or "")
 
 
-def _link_module(module: dict[str, Any]) -> dict[str, Any]:
-    data_id = _resolved_sequence_id(_first_text(module, _DATA_KEYS))
-    action_id = _resolved_sequence_id(_first_text(module, _ACTION_KEYS))
+def _link_module(space_id: str, module: dict[str, Any]) -> dict[str, Any]:
+    data_id = _resolved_sequence_id(space_id, _first_text(module, _DATA_KEYS))
+    action_id = _resolved_sequence_id(space_id, _first_text(module, _ACTION_KEYS))
     module_type = str(module.get("type") or "")
     if not data_id and action_id and (module_type == "form" or module.get("dataSource") == "sequence"):
         data_id = action_id
@@ -159,7 +163,9 @@ def _link_module(module: dict[str, Any]) -> dict[str, Any]:
     return linked if changed else module
 
 
-def link_console_document(document: dict[str, Any] | None) -> dict[str, Any]:
+def link_console_document(
+    space_id: str, document: dict[str, Any] | None
+) -> dict[str, Any]:
     """Fill each module's data sequence from the id or name the agent stored, including a form's submit sequence."""
     if not isinstance(document, dict):
         return {}
@@ -178,7 +184,7 @@ def link_console_document(document: dict[str, Any] | None) -> dict[str, Any]:
             if not isinstance(module, dict):
                 modules.append(module)
                 continue
-            linked = _link_module(module)
+            linked = _link_module(space_id, module)
             if linked is not module:
                 view_changed = True
             modules.append(linked)

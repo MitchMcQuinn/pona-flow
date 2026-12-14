@@ -287,10 +287,12 @@ orig = {
     "fetch_schema_definition": templates.graph.fetch_schema_definition,
 }
 templates.graph._build_step_flow_graph = lambda sid: FLOW
-templates.catalog.fetch_query_package = lambda qid: QUERY_PACKAGES.get(qid)
-templates.catalog.fetch_query_for_compose = lambda qid: COMPOSE_KIND.get(qid)
+templates.catalog.fetch_query_package = lambda qid, space_id: QUERY_PACKAGES.get(qid)
+templates.catalog.fetch_query_for_compose = lambda qid, space_id: COMPOSE_KIND.get(qid)
 templates.catalog.get_event = lambda eid: None
-templates_export._fetch_query_rows = lambda qids: [QUERY_ROWS[q] for q in qids if q in QUERY_ROWS]
+templates_export._fetch_query_rows = (
+    lambda space_id, qids: [QUERY_ROWS[q] for q in qids if q in QUERY_ROWS]
+)
 templates_export._export_graph_nodes = lambda sid, label: SCHEMA_NODES if label == "SCHEMA" else []
 templates_export._export_relationships = lambda sid, roles: SCHEMA_RELS if "SCHEMA" in roles else []
 templates.graph.fetch_schema_definition = lambda sid, label: SCHEMA_DEFS[label]

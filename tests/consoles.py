@@ -53,34 +53,35 @@ catalog.list_consoles("demo")
 _conn = config.connect_sqlite(tmp_db)
 _conn.executescript((config.ROOT / "Engine" / "schema" / "queries-table.sql").read_text(encoding="utf-8"))
 _conn.execute(
-    "INSERT INTO queries (id, name, kind, operation) VALUES ('SEQ_form', 'Form sequence', 'sequence', 'read')"
+    "INSERT INTO queries (id, space_id, name, kind, operation) VALUES ('SEQ_form', 'demo', 'Form sequence', 'sequence', 'read')"
 )
 _conn.execute(
-    "INSERT INTO queries (id, name, kind, operation) VALUES ('Q_read', 'Plain query', 'user', 'read')"
+    "INSERT INTO queries (id, space_id, name, kind, operation) VALUES ('Q_read', 'demo', 'Plain query', 'user', 'read')"
 )
 _conn.execute(
-    "INSERT INTO queries (id, name, kind, operation) VALUES ('OP_world', 'READ_WORLD_GRAPH', 'operation', 'read')"
+    "INSERT INTO queries (id, space_id, name, kind, operation) VALUES ('OP_world', 'demo', 'READ_WORLD_GRAPH', 'operation', 'read')"
 )
 _conn.execute(
-    "INSERT INTO queries (id, name, kind, operation) VALUES ('SEQ_named', 'Named sequence', 'sequence', 'read')"
+    "INSERT INTO queries (id, space_id, name, kind, operation) VALUES ('SEQ_named', 'demo', 'Named sequence', 'sequence', 'read')"
 )
 _conn.execute(
-    "INSERT INTO queries (id, name, kind, operation) VALUES ('OP_write', 'SIMULATE_WORLD_TICK', 'operation', 'update')"
+    "INSERT INTO queries (id, space_id, name, kind, operation) VALUES ('OP_write', 'demo', 'SIMULATE_WORLD_TICK', 'operation', 'update')"
 )
 _conn.commit()
 _conn.close()
 
-named = console_service.resolve_console_target("Named sequence")
+named = console_service.resolve_console_target("demo", "Named sequence")
 check("a module can name a sequence", named.get("id") == "SEQ_named" and named.get("kind") == "sequence")
-world = console_service.resolve_console_target("READ_WORLD_GRAPH")
+world = console_service.resolve_console_target("demo", "READ_WORLD_GRAPH")
 check("a module can name a read operation", world.get("id") == "OP_world" and world.get("kind") == "operation")
 try:
-    console_service.resolve_console_target("missing sequence")
+    console_service.resolve_console_target("demo", "missing sequence")
     check("unknown sequence name is rejected", False)
 except console_service.ConsoleRunError:
     check("unknown sequence name is rejected", True)
 
 linked = console_service.link_console_document(
+    "demo",
     {
         "views": [
             {

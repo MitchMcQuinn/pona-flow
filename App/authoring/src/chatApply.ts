@@ -442,11 +442,11 @@ async function stepIdForLabel(spaceId: string, attributiveLabel: string): Promis
   return match.id;
 }
 
-async function loadPackage(id: string) {
+async function loadPackage(spaceId: string, id: string) {
   const trimmed = id.trim();
   if (!trimmed) return null;
   try {
-    return await connector.fetchQueryPackage(trimmed);
+    return await connector.fetchQueryPackage(trimmed, spaceId);
   } catch {
     return null;
   }
@@ -597,7 +597,7 @@ async function applyOperation(spaceId: string, payload: Record<string, unknown>)
   if (!name) throw new Error("name is required");
   assertInstanceCreateShape(payload);
   const existingId = text(payload.id);
-  const stored = existingId ? await loadPackage(existingId) : null;
+  const stored = existingId ? await loadPackage(spaceId, existingId) : null;
   if (stored && stored.kind !== "sequence") {
     const base = (stored.builder_config as unknown as BuilderConfig | undefined)?.query;
     if (!text(payload.operation) || !text(payload.node_label)) {
@@ -710,7 +710,7 @@ async function applyTransition(spaceId: string, payload: Record<string, unknown>
 
 async function applySequence(spaceId: string, payload: Record<string, unknown>): Promise<string> {
   const existingId = text(payload.id);
-  const stored = existingId ? await loadPackage(existingId) : null;
+  const stored = existingId ? await loadPackage(spaceId, existingId) : null;
   if (stored && (stored.kind === "sequence" || text(payload.kind) === "sequence")) {
     const storedConfig = stored.builder_config as unknown as BuilderConfig | undefined;
     const entry =
@@ -835,7 +835,7 @@ async function operationQuery(
   if (!name) throw new Error("name is required");
   assertInstanceCreateShape(payload);
   const existingId = text(payload.id);
-  const stored = existingId ? await loadPackage(existingId) : null;
+  const stored = existingId ? await loadPackage(spaceId, existingId) : null;
   if (stored && stored.kind !== "sequence") {
     const base = (stored.builder_config as unknown as BuilderConfig | undefined)?.query;
     if (!text(payload.operation) || !text(payload.node_label)) {
@@ -988,7 +988,7 @@ export async function preflightChatItems(spaceId: string, items: ChatIntentItem[
         continue;
       }
       const existingId = text(payload.id);
-      const stored = existingId ? await loadPackage(existingId) : null;
+      const stored = existingId ? await loadPackage(spaceId, existingId) : null;
       const query = await operationQuery(spaceId, payload, batchSchemas);
       const warnings = await preflight({
         spaceId,

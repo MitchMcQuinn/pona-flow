@@ -134,7 +134,12 @@ def run(package: dict, params=None, trigger: str = "manual") -> tuple[dict, str]
     global current_state_id
     state_id = catalog.insert_state_package(package, status="inactive", run_start_date=None)
     current_state_id = state_id
-    result = execution.run_execution("SP_TEST", state_id, params=params, trigger=trigger)
+    result = execution.run_execution(
+        str(package.get("space_id") or "SP_TEST"),
+        state_id,
+        params=params,
+        trigger=trigger,
+    )
     return result, state_id
 
 

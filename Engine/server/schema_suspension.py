@@ -115,7 +115,7 @@ def _instance_targets(builder_config: Any) -> dict[str, dict[str, Any]]:
     return targets
 
 
-def _instance_operations() -> list[dict[str, Any]]:
+def _instance_operations(space_id: str) -> list[dict[str, Any]]:
     """Catalog index of every create/read/update-INSTANCE operation and the schema labels it
     touches (with bound + filter property keys per label), plus its name + current flag."""
     conn = catalog.catalog_conn()
@@ -123,7 +123,9 @@ def _instance_operations() -> list[dict[str, Any]]:
         catalog.ensure_queries_policy_columns(conn)
         cur = conn.execute(
             "SELECT id, name, operation, builder_config, suspended FROM queries "
-            "WHERE kind = 'operation' AND operation IN ('create', 'read', 'update')"
+            "WHERE space_id = ? AND kind = 'operation' "
+            "AND operation IN ('create', 'read', 'update')",
+            ((space_id or "").strip(),),
         )
         rows = cur.fetchall()
     finally:
@@ -266,7 +268,7 @@ def affected_operation_ids(space_id: str) -> list[str]:
     sid = (space_id or "").strip()
     if not sid:
         return []
-    op_index = _instance_operations()
+    op_index = _instance_operations(sid)
     key_cache: dict[str, tuple[set[str], set[str]] | None] = {}
     return sorted(_drifting_operation_ids(sid, op_index, key_cache))
 
@@ -310,21 +312,21 @@ def affected_step_labels(space_id: str) -> list[str]:
 def _sequence_referenced_operation_ids(space_id: str) -> dict[str, set[str]]:
     """Map each sequence id (in this space) to the operation ids its STEP chain references."""
     out: dict[str, set[str]] = {}
-    for seq in _catalog_sequences():
+    for seq in _catalog_sequences(space_id):
         op_ids = execution.enumerate_sequence_operation_ids(space_id, seq["id"])
         if op_ids:
             out[seq["id"]] = op_ids
     return out
 
 
-def _catalog_sequences() -> list[dict[str, Any]]:
+def _catalog_sequences(space_id: str) -> list[dict[str, Any]]:
     return [
         {
             "id": (q.get("id") or "").strip(),
             "name": str(q.get("name") or ""),
             "suspended": int(q.get("suspended") or 0),
         }
-        for q in catalog.fetch_saved_queries()
+        for q in catalog.fetch_saved_queries(space_id)
         if q.get("kind") == "sequence" and (q.get("id") or "").strip()
     ]
 
@@ -344,7 +346,7 @@ def preview_affected(
     if not sid or not label:
         return {"sequences": [], "operations": []}
     overrides = {label: schema_key_sets_from_schemata(incoming_schemata)}
-    op_index = _instance_operations()
+    op_index = _instance_operations(sid)
     key_cache: dict[str, tuple[set[str], set[str]] | None] = {}
 
     drifting = _drifting_operation_ids(sid, op_index, key_cache, overrides)
@@ -353,7 +355,7 @@ def preview_affected(
 
     sequences = [
         {"id": seq["id"], "name": seq["name"]}
-        for seq in _catalog_sequences()
+        for seq in _catalog_sequences(sid)
         if seq["id"] in seq_refs and (seq_refs[seq["id"]] & drifting)
     ]
     operations = [
@@ -391,7 +393,7 @@ def refresh_suspensions(
         if candidate_operation_ids is not None
         else None
     )
-    op_index = _instance_operations()
+    op_index = _instance_operations(sid)
     key_cache: dict[str, tuple[set[str], set[str]] | None] = {}
 
     # --- operations: a stale standalone op is the real broken artifact ---
@@ -419,7 +421,7 @@ def refresh_suspensions(
     # --- sequences: suspended when they reference any drifting op ---
     seq_suspend: list[dict[str, str]] = []
     seq_unsuspend: list[dict[str, str]] = []
-    for seq in _catalog_sequences():
+    for seq in _catalog_sequences(sid):
         if seq_candidates is not None and seq["id"] not in seq_candidates:
             continue
         op_ids = seq_refs.get(seq["id"])
@@ -433,13 +435,13 @@ def refresh_suspensions(
             seq_unsuspend.append({"id": seq["id"], "name": seq["name"]})
 
     if seq_suspend:
-        catalog.set_sequences_suspended([s["id"] for s in seq_suspend], True)
+        catalog.set_sequences_suspended(sid, [s["id"] for s in seq_suspend], True)
     if seq_unsuspend:
-        catalog.set_sequences_suspended([s["id"] for s in seq_unsuspend], False)
+        catalog.set_sequences_suspended(sid, [s["id"] for s in seq_unsuspend], False)
     if ops_suspend:
-        catalog.set_operations_suspended([o["id"] for o in ops_suspend], True)
+        catalog.set_operations_suspended(sid, [o["id"] for o in ops_suspend], True)
     if ops_unsuspend:
-        catalog.set_operations_suspended([o["id"] for o in ops_unsuspend], False)
+        catalog.set_operations_suspended(sid, [o["id"] for o in ops_unsuspend], False)
 
     return {
         "suspended": {"sequences": seq_suspend, "operations": ops_suspend},
@@ -462,8 +464,8 @@ def refresh_suspensions_after_operation_save(space_id: str) -> dict[str, Any]:
     """After an operation is re-saved, re-check the currently-suspended operations and sequences
     so any that now conform to their SCHEMA are released. A re-save can never newly-suspend (the
     schema did not change), so non-suspended rows are skipped for efficiency."""
-    suspended_seq = list(catalog.fetch_suspended_query_ids("sequence"))
-    suspended_ops = list(catalog.fetch_suspended_query_ids("operation"))
+    suspended_seq = list(catalog.fetch_suspended_query_ids(space_id, "sequence"))
+    suspended_ops = list(catalog.fetch_suspended_query_ids(space_id, "operation"))
     if not suspended_seq and not suspended_ops:
         return {"suspended": {"sequences": [], "operations": []},
                 "unsuspended": {"sequences": [], "operations": []}}

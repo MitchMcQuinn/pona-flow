@@ -145,6 +145,7 @@ def execute_create_package(
     if queries_catalog:
         catalog_result = catalog.upsert_queries_catalog_row(
             str(queries_catalog.get("id") or ""),
+            space_id,
             str(queries_catalog.get("name") or ""),
             list(queries_catalog.get("cypher") or []),
             list(queries_catalog.get("sqlite") or []),

@@ -44,7 +44,12 @@ _counts: dict[str, int] = {}
 _pages: list[list[dict[str, Any]]] = []
 
 
-def fake_cypher(space_id: str, cypher: str, params: dict[str, Any]) -> dict[str, Any]:
+def fake_cypher(
+    space_id: str,
+    cypher: str,
+    params: dict[str, Any],
+    **_kwargs: Any,
+) -> dict[str, Any]:
     calls.append((cypher, dict(params)))
     if "SKIP" in cypher:
         return {"records": _pages.pop(0) if _pages else []}

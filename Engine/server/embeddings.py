@@ -696,7 +696,9 @@ def ensure_vector_indexes(space_id: str, dimensions: int) -> dict[str, bool]:
         (NODE_VECTOR_INDEX, "(n:INSTANCE)", "n"),
         (RELATIONSHIP_VECTOR_INDEX, "()-[r:POINTS_TO]-()", "r"),
     ):
-        graph.run_cypher_for_space(space_id, _create_index_cypher(name, target, var, dims), {})
+        graph.run_cypher_for_space(
+            space_id, _create_index_cypher(name, target, var, dims), {}, scope=False
+        )
         created[name] = True
     return created
 
@@ -705,7 +707,9 @@ def drop_vector_indexes(space_id: str) -> dict[str, bool]:
     """Drop both vector indexes. Stored ``embedding`` values are left untouched."""
     dropped: dict[str, bool] = {}
     for name in (NODE_VECTOR_INDEX, RELATIONSHIP_VECTOR_INDEX):
-        graph.run_cypher_for_space(space_id, f"DROP INDEX {name} IF EXISTS", {})
+        graph.run_cypher_for_space(
+            space_id, f"DROP INDEX {name} IF EXISTS", {}, scope=False
+        )
         dropped[name] = True
     return dropped
 

@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import json
 
-from fastapi import APIRouter, Depends, Request
+from fastapi import APIRouter, Depends, Query, Request
 from fastapi.exceptions import HTTPException
 
 from .. import auth, catalog, config, operation_delete, schema_workflow, spaces
@@ -21,9 +21,16 @@ router = APIRouter()
 
 
 @router.get("/api/queries")
-def queries(_p: Principal = Depends(auth.current_principal)):
+def queries(
+    space_id: str = Query(""),
+    principal: Principal = Depends(auth.current_principal),
+):
+    sid = (space_id or "").strip()
+    if not sid:
+        raise bad_request("space_id is required")
+    auth.require_space_access(principal, sid)
     with domain_500():
-        saved = catalog.fetch_saved_queries()
+        saved = catalog.fetch_saved_queries(sid)
     return {
         "catalog_sqlite_env_key": config.catalog_sqlite_env_key(),
         "queries": saved,
@@ -55,7 +62,7 @@ async def queries_upsert(
     loop_config_json = (
         json.dumps(loop_config_raw) if loop_config_raw is not None else None
     )
-    space_id = str(body.get("space_id") or "").strip()
+    space_id = require_body_space_id(body)
     group_title = str(body.get("group_title") or "").strip()
     kind = str(body.get("kind") or "user").strip().lower()
     if space_id:
@@ -83,6 +90,7 @@ async def queries_upsert(
     with domain_500():
         result = catalog.upsert_queries_catalog_row(
             row_id,
+            space_id,
             str(body.get("name") or ""),
             [str(s) for s in cypher],
             [str(s) for s in sqlite_stmts],
@@ -108,7 +116,7 @@ async def queries_upsert(
     # Resaving a sequence lifts an operation-delete suspension. Schema-drift is then
     # re-evaluated so a still-broken INSTANCE chain goes back to red.
     if space_id and kind == "sequence":
-        catalog.set_sequences_suspended([row_id], False)
+        catalog.set_sequences_suspended(space_id, [row_id], False)
         released = schema_workflow.refresh_after_sequence_save(space_id, row_id)
         if released is not None:
             result["suspension"] = released
@@ -116,11 +124,19 @@ async def queries_upsert(
 
 
 @router.get("/api/queries/{query_id}")
-def query_package(query_id: str, _p: Principal = Depends(auth.current_principal)):
+def query_package(
+    query_id: str,
+    space_id: str = Query(""),
+    principal: Principal = Depends(auth.current_principal),
+):
     """Load one catalog query's full package, including builder_config, so the builder
     can round-trip an operation-backed STEP back into a (locked) edit view."""
+    sid = (space_id or "").strip()
+    if not sid:
+        raise bad_request("space_id is required")
+    auth.require_space_access(principal, sid)
     with domain_500():
-        package = catalog.fetch_query_package(query_id)
+        package = catalog.fetch_query_package(query_id, sid)
     if package is None:
         raise HTTPException(404, "query not found")
     return package
@@ -143,7 +159,7 @@ async def queries_update_description(
     auth.require_space_access(principal, space_id)
     with value_400_domain_500():
         return catalog.update_query_description(
-            query_id, str(body.get("description") or "")
+            query_id, str(body.get("description") or ""), space_id
         )
 
 
@@ -164,7 +180,7 @@ async def sequence_delete(
         raise bad_request("space_id is required")
     auth.require_space_access(principal, space_id)
     with value_400_domain_500():
-        return catalog.delete_sequence(sequence_id)
+        return catalog.delete_sequence(sequence_id, space_id)
 
 
 @router.post("/api/operation/delete/preview")
@@ -207,15 +223,17 @@ async def operation_delete_execute(
 
 @router.post("/api/queries/reorder")
 async def queries_reorder(
-    request: Request, _p: Principal = Depends(auth.current_principal)
+    request: Request, principal: Principal = Depends(auth.current_principal)
 ):
     body = await json_body(request)
+    space_id = require_body_space_id(body)
+    auth.require_space_access(principal, space_id)
     items = body.get("items")
     if not isinstance(items, list):
         raise bad_request("items must be an array")
     normalized = [item for item in items if isinstance(item, dict)]
     with domain_500():
-        return catalog.reorder_queries(normalized)
+        return catalog.reorder_queries(space_id, normalized)
 
 
 @router.get("/api/generate-id")

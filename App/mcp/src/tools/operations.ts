@@ -577,7 +577,7 @@ export function registerOperationTools(server: McpServer, config: McpConfig): vo
       guard(async () => {
         const spaceId = resolveSpaceId(config, args.space_id);
         const operationId = args.operation_id;
-        const pkg = await connector.fetchQueryPackage(operationId);
+        const pkg = await connector.fetchQueryPackage(operationId, spaceId);
         const stored = pkg.builder_config as unknown as BuilderConfig | undefined;
         const base = stored?.query;
 
