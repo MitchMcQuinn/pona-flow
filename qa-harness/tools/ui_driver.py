@@ -37,6 +37,7 @@ from typing import Any
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
 from qalib import config  # noqa: E402
+from qalib.redact import mask_output, sanitize  # noqa: E402
 
 try:
     from playwright.sync_api import (  # noqa: E402
@@ -167,7 +168,7 @@ class UISession:
         """Save a screenshot under the run's artifact directory. Returns a repo-relative path."""
         self.artifacts_dir.mkdir(parents=True, exist_ok=True)
         slug = re.sub(r"[^a-z0-9]+", "-", name.lower()).strip("-") or "shot"
-        path = self.artifacts_dir / f"{len(self.shots) + 1:02d}-{slug}.png"
+        path = self.artifacts_dir / sanitize(f"{len(self.shots) + 1:02d}-{slug}.png")
         self.page.screenshot(path=str(path), full_page=full_page)
         try:
             rel = str(path.relative_to(config.REPO_ROOT))
@@ -554,6 +555,7 @@ def main(argv: list[str] | None = None) -> int:
     explore.add_argument("--wait-ms", type=int, default=1500)
     explore.add_argument("--out", default="", help="screenshot directory (default artifacts/adhoc)")
     args = parser.parse_args(argv)
+    mask_output()
 
     out_dir = Path(args.out) if args.out else config.ARTIFACTS_DIR / "adhoc"
     with UISession(artifacts_dir=out_dir) as ui:

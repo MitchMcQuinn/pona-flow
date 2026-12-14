@@ -27,6 +27,8 @@ Usage (standard library only, any Python 3.10+)
     python3 qa-harness/track.py rebuild      # journals -> qa_ledger.db + QA_REPORT.md
     python3 qa-harness/track.py report       # same, then print the report path
     python3 qa-harness/track.py status
+    python3 qa-harness/track.py secrets check          # do journals/artifacts hold a secret value?
+    python3 qa-harness/track.py secrets scrub --persona agency-owner   # mask them in place
 
 The scenario runner (``qa-harness/run.py``) uses the ``Ledger`` class below directly.
 """
@@ -163,30 +165,159 @@ def normalize_choice(raw: str, choices: Iterable[str], what: str) -> str:
     raise SystemExit(f"invalid {what} {raw!r}: one of {', '.join(choices)}")
 
 
+# ---------------------------------------------------------------------------
+# Secret masking
+# ---------------------------------------------------------------------------
+#
+# The environment refuses any commit whose added lines contain the value of a secret it
+# injected, compared case-insensitively and as a plain substring. Everything the harness
+# writes to disk therefore goes through sanitize(), which matches the same way.
+
 _TOKEN_RE = re.compile(r"\b(stg|pfs)_[A-Za-z0-9_\-]{6,}")
+# The environment names the secrets it injected in these variables (comma separated).
+_SECRET_NAMES_VAR_RE = re.compile(r"^CLOUD_AGENT_\w*SECRET_NAMES$")
+# On a machine without that list, fall back to variables whose name says "credential".
 _SENSITIVE_ENV_RE = re.compile(r"(KEY|SECRET|TOKEN|PASSWORD|PASSWD|CREDENTIAL)", re.I)
+_NOT_A_SECRET_RE = re.compile(r"(_NAMES$|^GIT_CONFIG_)")
+MIN_LISTED_SECRET = 4  # the commit hook skips shorter values, so masking them buys nothing
+MIN_GUESSED_SECRET = 8
+MIN_SECRET_PIECE = 16  # a "scheme token,token" value is also masked token by token
+SECRETS_FOUND_EXIT = 3
 
 
-def _sensitive_env_values() -> list[str]:
-    values = []
-    for name, value in os.environ.items():
-        if _SENSITIVE_ENV_RE.search(name) and len(value) >= 8:
-            values.append(value)
-    return sorted(set(values), key=len, reverse=True)
+class SecretMask:
+    """One spelling of one secret value, and the placeholder that replaces it."""
+
+    __slots__ = ("name", "placeholder", "pattern", "length")
+
+    def __init__(self, name: str, form: str) -> None:
+        self.name = name
+        self.placeholder = f"[{name}]"
+        self.length = len(form)
+        # A multi-line value matches whatever line endings the text uses.
+        self.pattern = re.compile(
+            r"(?:\r\n|\r|\n)".join(re.escape(line) for line in form.split("\n")), re.IGNORECASE
+        )
+
+
+_MASK_CACHE: tuple[Any, list[SecretMask], re.Pattern[str] | None, list[str]] | None = None
+
+
+def _secret_candidates() -> dict[str, int]:
+    """Environment variable name -> shortest value of it that is masked."""
+    found: dict[str, int] = {}
+    for var, raw in os.environ.items():
+        if _SECRET_NAMES_VAR_RE.match(var):
+            for name in raw.split(","):
+                if name.strip():
+                    found[name.strip()] = MIN_LISTED_SECRET
+    for var in os.environ:
+        if var not in found and _SENSITIVE_ENV_RE.search(var) and not _NOT_A_SECRET_RE.search(var):
+            found[var] = MIN_GUESSED_SECRET
+    return found
+
+
+def secret_masks() -> list[SecretMask]:
+    """Masks for every secret in the environment, longest spelling first."""
+    global _MASK_CACHE
+    signature = tuple(sorted((name, least, os.environ.get(name, "")) for name, least in _secret_candidates().items()))
+    if _MASK_CACHE is not None and _MASK_CACHE[0] == signature:
+        return _MASK_CACHE[1]
+
+    owners: dict[str, tuple[str, str]] = {}  # lowercased spelling -> (variable name, spelling)
+    covered: list[str] = []
+    for name, least, raw in signature:  # sorted by name: a value shared by several names takes the first
+        value = raw.replace("\r\n", "\n").replace("\r", "\n").rstrip("\n")
+        if len(raw) < least or len(value) < least:
+            continue
+        covered.append(name)
+        forms = {value}
+        if len(value.strip()) >= least:
+            forms.add(value.strip())
+        forms.update(piece for piece in re.split(r"[\s,]+", value) if len(piece) >= MIN_SECRET_PIECE)
+        for form in list(forms):  # the same value as it looks inside JSON text
+            forms.add(json.dumps(form)[1:-1])
+            forms.add(json.dumps(form, ensure_ascii=False)[1:-1])
+        for form in sorted(forms):
+            owners.setdefault(form.lower(), (name, form))
+
+    masks = [SecretMask(name, form) for name, form in owners.values()]
+    masks.sort(key=lambda mask: (-mask.length, mask.name))
+    for mask in masks:
+        # A placeholder must not itself contain a secret value (a value such as "chat"
+        # would otherwise survive inside "[PONA_FLOW_CHAT_PROVIDER]").
+        for candidate in (mask.placeholder, "[REDACTED]", "[***]"):
+            mask.placeholder = candidate
+            if not any(other.pattern.search(candidate) for other in masks):
+                break
+    combined = re.compile("|".join(mask.pattern.pattern for mask in masks), re.IGNORECASE) if masks else None
+    _MASK_CACHE = (signature, masks, combined, covered)
+    return masks
+
+
+def masked_secret_names() -> list[str]:
+    """Every variable whose value is masked. Two that hold the same value share one placeholder."""
+    secret_masks()
+    return list(_MASK_CACHE[3]) if _MASK_CACHE is not None else []
 
 
 def sanitize(text: Any) -> str:
-    """Mask credentials before anything is written to a journal, the ledger or the report.
+    """Mask credentials before anything is written to a journal, the ledger, the report or an artifact.
 
-    Session tokens (``pfs_``) and agent keys (``stg_``) are reduced to their prefix, and
-    the value of any environment variable whose name looks secret is replaced outright,
-    so a stack trace or response body cannot leak ``PONA_FLOW_CHAT_API_KEY`` and friends.
+    The value of every secret the environment injected (the names come from the
+    ``CLOUD_AGENT_*_SECRET_NAMES`` variables) is replaced by ``[NAME_OF_THE_VARIABLE]``,
+    in any letter case and also inside a longer word, because that is how the commit-time
+    secret scan matches. Naming the variable keeps the evidence readable: the reader sees
+    which configured value stood there. Product session tokens (``pfs_``) and agent keys
+    (``stg_``) are reduced to their prefix.
     """
     out = "" if text is None else str(text)
-    for value in _sensitive_env_values():
-        if value in out:
-            out = out.replace(value, "[REDACTED]")
+    masks = secret_masks()
+    if masks and _MASK_CACHE is not None and _MASK_CACHE[2] is not None and _MASK_CACHE[2].search(out):
+        for _ in range(3):  # a replacement can only expose a new match in contrived cases
+            before = out
+            for mask in masks:
+                out = mask.pattern.sub(lambda _m, text=mask.placeholder: text, out)
+            if out == before:
+                break
     return _TOKEN_RE.sub(lambda m: f"{m.group(1)}_[REDACTED]", out)
+
+
+class _MaskedStream:
+    def __init__(self, stream: Any) -> None:
+        self._stream = stream
+
+    def write(self, text: str) -> int:
+        self._stream.write(sanitize(text))
+        return len(text)
+
+    def __getattr__(self, name: str) -> Any:
+        return getattr(self._stream, name)
+
+
+def mask_output() -> None:
+    """Send stdout and stderr through sanitize(): console output gets redirected into files."""
+    for name in ("stdout", "stderr"):
+        stream = getattr(sys, name)
+        if not isinstance(stream, _MaskedStream):
+            setattr(sys, name, _MaskedStream(stream))
+
+
+def find_secrets(text: str) -> list[tuple[str, int]]:
+    """``(variable name, line number)`` of each secret whose value occurs in ``text``. Never the value."""
+    masks = secret_masks()
+    if not masks or _MASK_CACHE is None or _MASK_CACHE[2] is None or not _MASK_CACHE[2].search(text):
+        return []
+    hits: dict[str, int] = {}
+    work = text
+    for mask in masks:  # longest first, blanking each match, so a value inside a longer one is not reported twice
+        match = mask.pattern.search(work)
+        if match is None:
+            continue
+        line = work.count("\n", 0, match.start()) + 1
+        hits[mask.name] = min(line, hits.get(mask.name, line))
+        work = mask.pattern.sub(lambda m: re.sub(r"[^\r\n]", "\0", m.group(0)), work)
+    return sorted(hits.items(), key=lambda item: (item[1], item[0]))
 
 
 def _clean(value: Any) -> Any:
@@ -239,7 +370,9 @@ def read_journals() -> list[dict[str, Any]]:
                     raise SystemExit(f"{path.name}:{lineno}: not valid JSON ({err})")
                 if not isinstance(event, dict) or "event" not in event:
                     raise SystemExit(f"{path.name}:{lineno}: not a journal event")
-                events.append((str(event.get("ts") or ""), path.stem, lineno, event))
+                # Masked again on read: a row written before a secret was registered, or by
+                # hand, must not reach the ledger or the report.
+                events.append((str(event.get("ts") or ""), path.stem, lineno, _clean(event)))
     events.sort(key=lambda item: (item[0], item[1], item[2]))
     return [item[3] for item in events]
 
@@ -471,7 +604,7 @@ class Ledger:
         return run_id
 
     def run_row(self, run_id: str) -> sqlite3.Row:
-        row = self.conn.execute("SELECT * FROM test_runs WHERE run_id = ?", (run_id,)).fetchone()
+        row = self.conn.execute("SELECT * FROM test_runs WHERE run_id = ?", (sanitize(run_id),)).fetchone()
         if row is None:
             raise SystemExit(f"unknown run_id {run_id!r}")
         return row
@@ -482,7 +615,7 @@ class Ledger:
             counts = dict(
                 self.conn.execute(
                     "SELECT pass_fail, COUNT(*) FROM scenarios WHERE run_id = ? GROUP BY pass_fail",
-                    (run_id,),
+                    (run["run_id"],),
                 ).fetchall()
             )
             if counts.get("ERROR"):
@@ -534,6 +667,7 @@ class Ledger:
     def find_defect_by_key(self, key: str) -> sqlite3.Row | None:
         if not key:
             return None
+        key = sanitize(key)  # keys are stored masked
         return self.conn.execute(
             "SELECT * FROM defects WHERE dedupe_key = ? AND status <> 'duplicate' "
             "ORDER BY created_at, defect_id LIMIT 1",
@@ -611,7 +745,7 @@ class Ledger:
         return defect_id, True
 
     def update_defect(self, persona: str, defect_id: str, **fields: Any) -> None:
-        row = self.conn.execute("SELECT 1 FROM defects WHERE defect_id = ?", (defect_id,)).fetchone()
+        row = self.conn.execute("SELECT 1 FROM defects WHERE defect_id = ?", (sanitize(defect_id),)).fetchone()
         if row is None:
             raise SystemExit(f"unknown defect {defect_id!r}")
         event = {"event": "defect_update", "defect_id": defect_id}
@@ -640,7 +774,7 @@ class Ledger:
     # -- report -----------------------------------------------------------
 
     def write_report(self) -> Path:
-        REPORT_PATH.write_text(render_report(self.conn), encoding="utf-8")
+        REPORT_PATH.write_text(sanitize(render_report(self.conn)), encoding="utf-8")
         return REPORT_PATH
 
 
@@ -730,6 +864,12 @@ def render_report(conn: sqlite3.Connection) -> str:
     out.append(
         "Generated by `qa-harness/track.py` from `qa-harness/journal/*.jsonl`. "
         "Do not edit by hand: run `python3 qa-harness/track.py rebuild`."
+    )
+    out.append("")
+    out.append(
+        "Where evidence contained the value of a configured secret (an API key, but also a "
+        "provider or model name held as a secret), the value is replaced by the name of its "
+        "environment variable in square brackets, such as `[PONA_FLOW_CHAT_PROVIDER]`."
     )
     out.append("")
     out.append(f"Last ledger event: `{last_event or 'none'}`")
@@ -918,6 +1058,180 @@ def render_report(conn: sqlite3.Connection) -> str:
 
 
 # ---------------------------------------------------------------------------
+# Secret scan and scrub (what sync.sh runs before it commits)
+# ---------------------------------------------------------------------------
+
+
+def _git(*args: str) -> bytes:
+    done = subprocess.run(
+        ["git", "-C", str(REPO_ROOT), "--literal-pathspecs", *args], capture_output=True, timeout=120
+    )
+    if done.returncode != 0:
+        raise SystemExit(f"git {' '.join(args[:3])} failed: {sanitize(done.stderr.decode('utf-8', 'replace'))[-400:]}")
+    return done.stdout
+
+
+def _is_binary(data: bytes) -> bool:
+    if b"\0" in data[:8192]:
+        return True
+    try:
+        data.decode("utf-8")
+    except UnicodeDecodeError:
+        return True
+    return False
+
+
+def scan_staged(paths: list[str]) -> list[tuple[str, str, str]]:
+    """Secret values in what is staged for commit under ``paths``.
+
+    Looks where the commit hook looks, the lines a commit would add, and also at the
+    whole of a staged binary file and at the name of a new file, which the hook does not
+    read. Returns ``(masked path, variable name, where)``.
+    """
+    spec = ["--", *paths] if paths else []
+    listing = _git("diff", "--cached", "--no-renames", "--diff-filter=d", "--name-status", "-z", *spec)
+    fields = listing.decode("utf-8", "surrogateescape").split("\0")
+    findings: list[tuple[str, str, str]] = []
+    for status, path in zip(fields[0::2], fields[1::2]):
+        shown = sanitize(path)
+        if status.startswith("A"):
+            findings += [(shown, name, "file name") for name, _ in find_secrets(path)]
+        blob = _git("show", f":{path}")
+        if _is_binary(blob):
+            hits = find_secrets(blob.decode("utf-8", "replace"))
+            findings += [(shown, name, "binary file") for name, _ in hits]
+            continue
+        patch = _git(
+            "diff", "--cached", "--no-renames", "--no-ext-diff", "--no-color", "--no-textconv", "-U0", "--", path
+        ).decode("utf-8", "replace")
+        number, run_start, run = 0, 0, []
+        hits: dict[str, int] = {}
+
+        def flush() -> None:
+            for name, line in find_secrets("\n".join(run)):
+                hits.setdefault(name, run_start + line - 1)
+            run.clear()
+
+        for line in patch.split("\n"):
+            if line.startswith("@@"):
+                flush()
+                number = int(re.search(r"\+(\d+)", line).group(1))  # type: ignore[union-attr]
+                run_start = number
+            elif line.startswith("+") and not line.startswith("+++ ") and number:
+                run.append(line[1:].rstrip("\r"))
+                number += 1
+        flush()
+        findings += [(shown, name, f"line {line}") for name, line in sorted(hits.items(), key=lambda i: i[1])]
+    return findings
+
+
+def scan_files(paths: list[Path]) -> list[tuple[str, str, str]]:
+    """Secret values anywhere in the given files or directories of the working tree."""
+    findings: list[tuple[str, str, str]] = []
+    files: list[Path] = []
+    for root in paths:
+        files += sorted(f for f in root.rglob("*") if f.is_file()) if root.is_dir() else [root]
+    for path in files:
+        if not path.is_file() or path.name == ".lock":
+            continue
+        shown = sanitize(_display(path.resolve()))
+        findings += [(shown, name, "file name") for name, _ in find_secrets(_display(path.resolve()))]
+        data = path.read_bytes()
+        binary = _is_binary(data)
+        for name, line in find_secrets(data.decode("utf-8", "replace")):
+            findings.append((shown, name, "binary file" if binary else f"line {line}"))
+    return findings
+
+
+def scrub_tree(root: Path) -> dict[str, list[str]]:
+    """Mask secret values in place in the text files under ``root``, and in their names.
+
+    A journal is rewritten event by event. A file is renamed exactly the way sanitize()
+    rewrites its path, so a journal row that points at it still does. A binary file
+    cannot be masked; it is reported under ``binary`` for the caller to delete or redo.
+    """
+    result: dict[str, list[str]] = {"rewritten": [], "renamed": [], "binary": []}
+    if not root.exists():
+        return result
+    files = sorted(f for f in root.rglob("*") if f.is_file()) if root.is_dir() else [root]
+    for path in files:
+        if path.name == ".lock":
+            continue
+        data = path.read_bytes()
+        if _is_binary(data):
+            if find_secrets(data.decode("utf-8", "replace")):
+                result["binary"].append(sanitize(_display(path)))
+        else:
+            text = data.decode("utf-8")
+            if find_secrets(text):
+                if path.suffix == ".jsonl":
+                    lines = []
+                    for line in text.split("\n"):
+                        if find_secrets(line):
+                            try:
+                                line = json.dumps(_clean(json.loads(line)), sort_keys=False, ensure_ascii=False)
+                            except ValueError:
+                                pass
+                            line = sanitize(line)  # also covers a value used as a JSON key
+                        lines.append(line)
+                    text = "\n".join(lines)
+                else:
+                    text = sanitize(text)
+                path.write_text(text, encoding="utf-8")
+                result["rewritten"].append(sanitize(_display(path)))
+        base = root if root.is_dir() else root.parent
+        relative = str(path.relative_to(base))
+        if sanitize(relative) != relative:
+            target = base / sanitize(relative)
+            if not target.exists():
+                target.parent.mkdir(parents=True, exist_ok=True)
+                path.rename(target)
+                result["renamed"].append(sanitize(_display(target)))
+    if root.is_dir():
+        for directory in sorted((d for d in root.rglob("*") if d.is_dir()), reverse=True):
+            try:
+                directory.rmdir()  # only the directories a rename emptied
+            except OSError:
+                pass
+    return result
+
+
+def _secrets_command(args: argparse.Namespace) -> int:
+    if args.secrets_command == "list":
+        names = masked_secret_names()
+        print("\n".join(names) if names else "no secret values are set in this environment")
+        return 0
+
+    if args.secrets_command == "check":
+        if args.staged:
+            findings = scan_staged(args.paths)
+        else:
+            findings = scan_files([Path(p) for p in args.paths] or [JOURNAL_DIR, DATA_DIR / "artifacts", REPORT_PATH])
+        if not findings:
+            print("secret check: clean")
+            return 0
+        print("secret check: these files contain the value of a configured secret:", file=sys.stderr)
+        for path, name, where in findings:
+            print(f"  {path}  ({where}): value of {name}", file=sys.stderr)
+        return SECRETS_FOUND_EXIT
+
+    persona = normalize_persona(args.persona)
+    with _locked(journal_path(persona)):
+        totals: dict[str, list[str]] = {"rewritten": [], "renamed": [], "binary": []}
+        for root in (journal_path(persona), DATA_DIR / "artifacts" / persona):
+            for kind, items in scrub_tree(root).items():
+                totals[kind] += items
+    for kind in ("rewritten", "renamed"):
+        for item in totals[kind]:
+            print(f"{kind}: {item}")
+    if not totals["rewritten"] and not totals["renamed"]:
+        print("nothing to mask")
+    for item in totals["binary"]:
+        print(f"cannot mask a binary file, delete or regenerate it: {item}", file=sys.stderr)
+    return SECRETS_FOUND_EXIT if totals["binary"] else 0
+
+
+# ---------------------------------------------------------------------------
 # CLI
 # ---------------------------------------------------------------------------
 
@@ -1000,6 +1314,15 @@ def _build_parser() -> argparse.ArgumentParser:
     show = defect_sub.add_parser("show")
     show.add_argument("defect_id")
 
+    secrets = sub.add_parser("secrets", help="find or mask values of configured secrets (never prints one)")
+    secrets_sub = secrets.add_subparsers(dest="secrets_command", required=True)
+    secrets_sub.add_parser("list", help="names of the variables whose values are masked")
+    check = secrets_sub.add_parser("check", help=f"exit {SECRETS_FOUND_EXIT} when a file contains a secret value")
+    check.add_argument("--staged", action="store_true", help="look at what is staged for commit, as the commit hook does")
+    check.add_argument("paths", nargs="*", help="files or directories (default: journals, artifacts, report)")
+    scrub = secrets_sub.add_parser("scrub", help="mask secret values in a persona's journal and artifacts, in place")
+    scrub.add_argument("--persona", required=True)
+
     verdict = sub.add_parser("verdict", help="record a persona verdict or the overall sign-off")
     verdict.add_argument("--persona")
     verdict.add_argument("--overall", action="store_true", help="record the overall launch recommendation")
@@ -1011,6 +1334,9 @@ def _build_parser() -> argparse.ArgumentParser:
 
 def main(argv: list[str] | None = None) -> int:
     args = _build_parser().parse_args(argv)
+    mask_output()
+    if args.command == "secrets":  # must not open (and so rebuild) the ledger
+        return _secrets_command(args)
     ledger = Ledger()
     try:
         if args.command in ("init", "rebuild", "report"):

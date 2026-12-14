@@ -228,6 +228,7 @@ def main(argv: list[str] | None = None) -> int:
     )
     parser.add_argument("--notes", default="")
     args = parser.parse_args(argv)
+    track.mask_output()
 
     persona = track.normalize_persona(args.persona)
     suites = list(args.suite)
@@ -288,6 +289,10 @@ def main(argv: list[str] | None = None) -> int:
         raise
     finally:
         session.close()
+        # Backstop for evidence a scenario wrote without ctx.write_artifact().
+        swept = track.scrub_tree(config.ARTIFACTS_DIR / persona / run_id)
+        for path in swept["binary"]:
+            print(f"warning: {path} is binary and contains a secret value; delete it before syncing")
         report = ledger.write_report()
         ledger.close()
 

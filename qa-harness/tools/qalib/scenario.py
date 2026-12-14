@@ -22,6 +22,7 @@ from pathlib import Path
 from typing import Any, Callable
 
 from . import config
+from .redact import sanitize
 from .authoring import AuthoringMCP
 from .client import PonaClient
 from .flows import FlowBuilder
@@ -156,7 +157,8 @@ class Context:
         self.defect_id = ""
         self._cleanup: list[Callable[[], None]] = []
         self._admin_client: PonaClient | None = None
-        slug = re.sub(r"[^A-Za-z0-9_.-]+", "-", spec.id)
+        # Masked like every path the ledger records, so the journal row and the directory agree.
+        slug = sanitize(re.sub(r"[^A-Za-z0-9_.-]+", "-", spec.id))
         self.artifacts_dir: Path = config.ARTIFACTS_DIR / session.persona / session.run_id / slug
 
     # -- outcome helpers ---------------------------------------------------
@@ -190,9 +192,10 @@ class Context:
             self.keep_artifacts = True
 
     def write_artifact(self, name: str, text: str) -> str:
+        """Write a text file of evidence. Secret values in the text and in the name are masked."""
         self.artifacts_dir.mkdir(parents=True, exist_ok=True)
-        path = self.artifacts_dir / name
-        path.write_text(text, encoding="utf-8")
+        path = self.artifacts_dir / sanitize(name)
+        path.write_text(sanitize(text), encoding="utf-8")
         rel = str(path.relative_to(config.REPO_ROOT))
         self.evidence.append(rel)
         return rel

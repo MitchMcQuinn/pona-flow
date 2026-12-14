@@ -51,6 +51,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 from qalib.authoring import AuthoringMCP  # noqa: E402
 from qalib.client import TERMINAL_STATUSES, ApiError, PonaClient  # noqa: E402
 from qalib.flows import FlowBuilder  # noqa: E402
+from qalib.redact import mask_output  # noqa: E402
 
 FOR_COUNT = 3
 WHILE_PASSES = 3
@@ -641,6 +642,7 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--seed", type=int, default=None)
     parser.add_argument("--json", action="store_true", help="print the full report as JSON")
     args = parser.parse_args(argv)
+    mask_output()
 
     client = PonaClient()
     client.ensure_admin()

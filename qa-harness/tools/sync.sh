@@ -13,6 +13,11 @@
 # so their commits never conflict. qa_ledger.db and QA_REPORT.md are derived from all
 # journals; this script regenerates them after pulling and commits them separately. If
 # another persona pushed first, that derived commit is thrown away and rebuilt.
+#
+# Before each commit the staged files are checked for the value of any secret the
+# environment injected. The environment's own commit hook does the same and refuses the
+# commit; this check runs first so the message can name the file and the way out. The
+# hook is never skipped: nothing here passes --no-verify or marks a line as allowed.
 set -euo pipefail
 
 persona="${1:?usage: sync.sh <persona> [commit message]}"
@@ -39,6 +44,34 @@ for path in "qa-harness/journal/$persona.jsonl" "qa-harness/scenarios/$persona" 
   [[ -e "$path" ]] && own+=("$path")
 done
 
+# check_secrets <paths...>: stop if what is staged under the paths holds a secret value.
+check_secrets() {
+  local status=0
+  python3 "$HARNESS_DIR/track.py" secrets check --staged -- "$@" >/dev/null || status=$?
+  if [[ $status -ne 0 && $status -ne 3 ]]; then
+    echo "the secret check itself failed (exit $status); not committing" >&2
+    exit "$status"
+  fi
+  return "$status"
+}
+
+stop_for_secrets() {
+  cat >&2 <<EOF
+
+sync.sh stopped before committing: the files listed above contain the value of a secret
+that this environment injected (the variable is named, the value is not shown). The
+commit hook would refuse them. Nothing was committed or pushed.
+
+  In journal/$persona.jsonl or artifacts/$persona/: mask the values in place with
+      python3 qa-harness/track.py secrets scrub --persona $persona
+  In scenarios/$persona/: do not write the value in the source. Read it from the
+      environment variable named above, or drop it.
+
+Then run this script again. Do not bypass the commit hook.
+EOF
+  exit 3
+}
+
 drop_derived_commit() {
   # Only ever drops an unpushed commit that this script made. The soft reset leaves every
   # other file in the working tree alone, so uncommitted work is never lost.
@@ -52,6 +85,7 @@ drop_derived_commit() {
 if [[ ${#own[@]} -gt 0 ]]; then
   git add -- "${own[@]}"
   if ! git diff --cached --quiet; then
+    check_secrets "${own[@]}" || stop_for_secrets
     git commit --quiet -m "$message"
     echo "committed: $message"
   fi
@@ -72,6 +106,11 @@ for attempt in 1 2 3 4 5 6; do
   python3 "$HARNESS_DIR/track.py" rebuild
   git add -- "${derived[@]}"
   if ! git diff --cached --quiet; then
+    if ! check_secrets "${derived[@]}"; then
+      echo "the rebuilt ledger or report contains a secret value although track.py masks them:" >&2
+      echo "run 'python3 qa-harness/track.py secrets check' to find the journal that carries it." >&2
+      exit 3
+    fi
     git commit --quiet -m "$DERIVED_SUBJECT"
   fi
 

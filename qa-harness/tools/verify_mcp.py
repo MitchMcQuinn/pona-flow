@@ -43,6 +43,7 @@ from jsonschema.exceptions import SchemaError  # noqa: E402
 
 from qalib.authoring import AuthoringMCP  # noqa: E402
 from qalib.client import PonaClient, summarize_tool_result  # noqa: E402
+from qalib.redact import mask_output  # noqa: E402
 
 # Tool names must survive every mainstream MCP client and model API.
 TOOL_NAME_RE = re.compile(r"^[A-Za-z0-9_-]{1,64}$")
@@ -407,6 +408,7 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--space", default="QA Smoke", help="space name (created when missing)")
     parser.add_argument("--other-space", default="", help="a second space for the cross-space checks")
     args = parser.parse_args(argv)
+    mask_output()
 
     admin = PonaClient()
     admin.ensure_admin()
