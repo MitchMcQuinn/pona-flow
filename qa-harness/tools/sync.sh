@@ -40,10 +40,12 @@ for path in "qa-harness/journal/$persona.jsonl" "qa-harness/scenarios/$persona" 
 done
 
 drop_derived_commit() {
-  # Only ever drops an unpushed commit that this script made.
+  # Only ever drops an unpushed commit that this script made. The soft reset leaves every
+  # other file in the working tree alone, so uncommitted work is never lost.
   if [[ "$(git log -1 --format=%s)" == "$DERIVED_SUBJECT" ]] \
      && ! git merge-base --is-ancestor HEAD "origin/$BRANCH" 2>/dev/null; then
-    git reset --quiet --hard HEAD~1
+    git reset --quiet --soft HEAD~1
+    git checkout --quiet HEAD -- "${derived[@]}"
   fi
 }
 
@@ -67,8 +69,7 @@ for attempt in 1 2 3 4 5 6; do
   [[ $fetched -eq 1 ]] || { echo "could not fetch origin/$BRANCH" >&2; exit 1; }
   git rebase --quiet --autostash "origin/$BRANCH"
 
-  "$HARNESS_DIR/bootstrap.sh"
-  "$HARNESS_DIR/.venv/bin/python" "$HARNESS_DIR/track.py" rebuild
+  python3 "$HARNESS_DIR/track.py" rebuild
   git add -- "${derived[@]}"
   if ! git diff --cached --quiet; then
     git commit --quiet -m "$DERIVED_SUBJECT"
