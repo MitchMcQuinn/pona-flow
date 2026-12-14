@@ -1,0 +1,15 @@
+reg.runtime.while-undeclared-500: FAIL
+create_sequence accepted the loop, then the run answered HTTP 500: {"error":"for/while tests 'keep_going', which is not a parameter of this sequence or a RETURN alias projected by any of its steps."}
+
+Scenario reg.runtime.while-undeclared-500 (qa-harness/scenarios/regressions/r03_runtime.py)
+Re-run: qa-harness/run.sh --only 'reg.runtime.while-undeclared-500'
+Steps taken:
+1. [authoring-mcp] create_operation({"space_id": "QA_SMOKE", "name": "q271aea_uw_head", "operation": "create", "node_label": "STEP", "attributive_label": "q271aea_uw_head", "add_as_sequence": false, "operation_step": {"name": "q271aea_go", "groups": [{"statements": [{"x": "$keep_going", "operator": "=", "y": "yes"}]}], "assignments": [{"when": "always", "type": "string", "key": "trail", "value": "h", "collision": "append"}]}}) -> ok
+2. [authoring-mcp] create_operation({"space_id": "QA_SMOKE", "name": "q271aea_uw_body", "operation": "create", "node_label": "STEP", "attributive_label": "q271aea_uw_body", "add_as_sequence": false, "operation_step": {"name": "q271aea_uw_body_ran", "groups": [{"statements": [{"x": 1, "operator": "=", "y": 1}]}], "assignments": [{"when": "always", "type": "string", "key": "trail", "value": "b", "collision": "append"}]}}) -> ok
+3. [authoring-mcp] create_step_transition({"space_id": "QA_SMOKE", "from_step": "q271aea_uw_head", "to_step": "q271aea_uw_body"}) -> ok
+4. [authoring-mcp] create_step_transition({"space_id": "QA_SMOKE", "from_step": "q271aea_uw_body", "to_step": "q271aea_uw_head"}) -> ok
+5. [authoring-mcp] create_sequence({"space_id": "QA_SMOKE", "entry_step": "q271aea_uw_head", "name": "q271aea undeclared while", "group_title": "QA harness", "description": "QA harness fixture: undeclared while", "traversal": "downstream", "loop": {"type": "for_while", "condition": {"parameter": "keep_going", "operator": "=", "value": "yes"}, "max_iterations": 4}}) -> ok
+6. [admin] POST /api/spaces/QA_SMOKE/sequences/ID_e08ee11b33ff4a538b580eb9a68be96a/run body={"params": {"keep_going": "yes"}} -> 500 in 9 ms response={"error":"for/while tests 'keep_going', which is not a parameter of this sequence or a RETURN alias projected by any of its steps."}
+
+--- detail ---
+{"error":"for/while tests 'keep_going', which is not a parameter of this sequence or a RETURN alias projected by any of its steps."}

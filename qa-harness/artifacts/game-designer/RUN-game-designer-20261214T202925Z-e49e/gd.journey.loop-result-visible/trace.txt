@@ -1,0 +1,62 @@
+gd.journey.loop-result-visible: FAIL
+the response held 5 passes and log = 'turn.turn.turn.turn.turn.', but the screen shows none of it: 'result / SUCCESS / No status / No response body returned. / successful execution / ×'
+
+Scenario gd.journey.loop-result-visible (qa-harness/scenarios/game-designer/g01_journey.py)
+Re-run: qa-harness/run.sh --only 'gd.journey.loop-result-visible'
+Steps taken:
+1. [admin] GET /api/spaces -> 200 in 5 ms
+2. [admin] GET /api/spaces/QUEST_WORLD/sequences -> 200 in 442 ms
+3. use the quest world ge44647_* in QUEST_WORLD (authored by _quest.py)
+4. [browser] open http://127.0.0.1:5273/
+5. [browser] fill email qa-admin@pona-flow.test, a password, and submit the form
+6. [browser] click workbench ([data-testid=nav-workbench])
+7. [browser] click 'create' ([data-testid=builder-operation-toggle-option-create])
+8. [browser] click 'STEP' ([data-testid=builder-label-toggle-option-STEP])
+9. [browser] click the node picker ([data-testid=builder-picker-toggle])
+10. [browser] click '+ add new node' (text=+ add new node)
+11. [browser] type 'turn_e49e' into the new node's name ([data-testid=inline-create-name])
+12. [browser] press Enter
+13. [browser] click step type 'operation' ([data-testid=builder-step-type-option-operation])
+14. [browser] type 'alive_e49e' into evaluation name ([data-testid=builder-operation-name])
+15. [browser] type '$hp' into condition X ([data-testid=builder-operation-x-0-0])
+16. [browser] choose 'greater than' for the operator ([data-testid=builder-operation-operator-0-0])
+17. [browser] type '0' into condition Y ([data-testid=builder-operation-y-0-0])
+18. [browser] click '+ assignment' ([data-testid=builder-operation-add-assignment])
+19. [browser] choose 'ALWAYS' for assignment 'when' ([data-testid=builder-operation-when-0])
+20. [browser] choose 'append' for assignment 'collision' ([data-testid=builder-operation-collision-0])
+21. [browser] type 'log' into assignment key ([data-testid=builder-operation-key-0])
+22. [browser] type 'turn.' into assignment value ([data-testid=builder-operation-value-0])
+23. [browser] click the create button ([data-testid=builder-create-operation-btn])
+24. [browser] click confirm ([data-testid=modal-confirm-btn])
+25. [browser] click '+' next to sequences ([data-testid=nav-add-sequence])
+26. [browser] type 'five turns e49e' into sequence name ([data-testid=builder-sequence-name])
+27. [browser] click the loop type menu (button:has-text('DAG (no looping)'))
+28. [browser] click 'for (fixed count)' (button:has-text('for (fixed count)'))
+29. [browser] type '5' into iterations (input[placeholder='how many passes'])
+30. [browser] click the node picker (button:has-text('select or create node'))
+31. [browser] click 'turn_e49e' in the picker menu ([data-testid=builder-picker-menu] >> text=turn_e49e)
+32. [browser] click create sequence ([data-testid=builder-create-sequence-btn])
+33. [browser] click the sequence 'five turns e49e' in the list ([data-testid=nav-sequence-item]:has-text('five turns e49e'))
+34. [browser] click workbench ([data-testid=nav-workbench])
+35. [browser] click 'create' ([data-testid=builder-operation-toggle-option-create])
+36. [browser] click 'STEP' ([data-testid=builder-label-toggle-option-STEP])
+37. [browser] click the node picker (button:has-text('select or create node'))
+38. [browser] click 'turn_e49e' in the picker menu ([data-testid=builder-picker-menu] >> text=turn_e49e)
+39. [browser] click 'link dots' ([data-testid=match-connect-toggle])
+40. [browser] click the step's dot on the canvas (.matchGraphCanvas circle[data-port])
+41. [browser] click the step's dot on the canvas (.matchGraphCanvas circle[data-port])
+42. [browser] click 'done linking' (button:has-text('done linking'))
+43. [browser] click the builder's run button (saves the link) ([data-testid=builder-run-btn])
+44. [browser] click the sequence 'five turns e49e' in the list ([data-testid=nav-sequence-item]:has-text('five turns e49e'))
+45. [browser] click run sequence ([data-testid=topbar-run-btn])
+46. the run's response held resolved = {"ok": true, "alive_e49e": false, "log": "turn.turn.turn.turn.turn."} over 5 passes
+
+--- detail ---
+screen text after the run:
+
+result
+SUCCESS
+No status
+No response body returned.
+successful execution
+×

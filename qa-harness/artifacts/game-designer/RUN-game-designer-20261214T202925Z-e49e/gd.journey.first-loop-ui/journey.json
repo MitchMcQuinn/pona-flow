@@ -1,0 +1,170 @@
+{
+ "step": "turn_e49e",
+ "sequence": "five turns e49e",
+ "compose": [
+  {
+   "status": 200,
+   "body": "{\"state_id\":\"ID_e0558fec446d4162ab2a0877bd718fd3\",\"package\":{\"steps\":[{\"id\":\"ID_8a4c422ffdd24f6b9db9fc6651ce6247\",\"query_id\":\"\",\"endpoint\":\"\",\"method\":\"POST\",\"headers\":{},\"body\":{},\"parameters\":[],\"next\":[],\"kind\":\"operation\",\"evaluation\":{\"name\":\"alive_e49e\",\"collision\":\"overwrite\",\"group_junction\":\"AND\",\"groups\":[{\"statement_junction\":\"AND\",\"statements\":[{\"x\":\"$hp\",\"operator\":\">\",\"y\":\"0\"}]}]},\"assignments\":[{\"when\":\"always\",\"type\":\"string\",\"key\":\"log\",\"value\":\"turn.\",\"collision\":\"append\"}]}],\"available_parameters\":[{\"step_id\":\"ID_8a4c422ffdd24f6b9db9fc6651ce6247\",\"label\":\"turn_e49e\",\"aliases\":[\"ok\",\"alive_e49e\",\"log\"]}],\"sequence_query_id\":\"ID_bba02df2b6964d05a4ce7b4d56173067\",\"space_id\":\"QUEST_WORLD\",\"owner_id\":\"ID_8494057156d942eb81c634d1c10cfcf2\"}}"
+  },
+  {
+   "status": 500,
+   "body": "{\"error\":\"This sequence is set to loop (for) but its steps contain no cycle. Add a transition from a later step back to an earlier one to close the loop.\"}"
+  },
+  {
+   "status": 200,
+   "body": "{\"state_id\":\"ID_b5165cbc72254a27926751e5a4446767\",\"package\":{\"steps\":[{\"id\":\"ID_8a4c422ffdd24f6b9db9fc6651ce6247\",\"query_id\":\"\",\"endpoint\":\"\",\"method\":\"POST\",\"headers\":{},\"body\":{},\"parameters\":[],\"next\":[{\"id\":\"ID_8a4c422ffdd24f6b9db9fc6651ce6247\",\"condition_parameter\":\"\"},{\"id\":\"ID_8a4c422ffdd24f6b9db9fc6651ce6247\",\"condition_parameter\":\"\"}],\"kind\":\"operation\",\"evaluation\":{\"name\":\"alive_e49e\",\"collision\":\"overwrite\",\"group_junction\":\"AND\",\"groups\":[{\"statement_junction\":\"AND\",\"statements\":[{\"x\":\"$hp\",\"operator\":\">\",\"y\":\"0\"}]}]},\"assignments\":[{\"when\":\"always\",\"type\":\"string\",\"key\":\"log\",\"value\":\"turn.\",\"collision\":\"append\"}]}],\"available_parameters\":[{\"step_id\":\"ID_8a4c422ffdd24f6b9db9fc6651ce6247\",\"label\":\"turn_e49e\",\"aliases\":[\"ok\",\"alive_e49e\",\"log\"]}],\"loop\":{\"type\":\"for\",\"max_iterations\":1000,\"count\":5,\"back_edge\":{\"from\":\"ID_8a4c422ffdd24f6b9db9fc6651ce6247\",\"to\":\"ID_8a4c422ffdd24f6b9db9fc6651ce6247\"},\"body\":[\"ID_8a4c422ffdd24f6b9db9fc6651ce6247\"]},\"sequence_query_id\":\"ID_da42532283d84a2ea7d82b05d4729763\",\"space_id\":\"QUEST_WORLD\",\"owner_id\":\"ID_8494057156d942eb81c634d1c10cfcf2\"}}"
+  },
+  {
+   "status": 200,
+   "body": "{\"state_id\":\"ID_183a372062964da1bb5896ddcde84804\",\"package\":{\"steps\":[{\"id\":\"ID_8a4c422ffdd24f6b9db9fc6651ce6247\",\"query_id\":\"\",\"endpoint\":\"\",\"method\":\"POST\",\"headers\":{},\"body\":{},\"parameters\":[],\"next\":[{\"id\":\"ID_8a4c422ffdd24f6b9db9fc6651ce6247\",\"condition_parameter\":\"\"},{\"id\":\"ID_8a4c422ffdd24f6b9db9fc6651ce6247\",\"condition_parameter\":\"\"}],\"kind\":\"operation\",\"evaluation\":{\"name\":\"alive_e49e\",\"collision\":\"overwrite\",\"group_junction\":\"AND\",\"groups\":[{\"statement_junction\":\"AND\",\"statements\":[{\"x\":\"$hp\",\"operator\":\">\",\"y\":\"0\"}]}]},\"assignments\":[{\"when\":\"always\",\"type\":\"string\",\"key\":\"log\",\"value\":\"turn.\",\"collision\":\"append\"}]}],\"available_parameters\":[{\"step_id\":\"ID_8a4c422ffdd24f6b9db9fc6651ce6247\",\"label\":\"turn_e49e\",\"aliases\":[\"ok\",\"alive_e49e\",\"log\"]}],\"loop\":{\"type\":\"for\",\"max_iterations\":1000,\"count\":5,\"back_edge\":{\"from\":\"ID_8a4c422ffdd24f6b9db9fc6651ce6247\",\"to\":\"ID_8a4c422ffdd24f6b9db9fc6651ce6247\"},\"body\":[\"ID_8a4c422ffdd24f6b9db9fc6651ce6247\"]},\"sequence_query_id\":\"ID_da42532283d84a2ea7d82b05d4729763\",\"space_id\":\"QUEST_WORLD\",\"owner_id\":\"ID_8494057156d942eb81c634d1c10cfcf2\"}}"
+  }
+ ],
+ "before_link": {
+  "run_enabled": false,
+  "compose": {
+   "status": 500,
+   "body": "{\"error\":\"This sequence is set to loop (for) but its steps contain no cycle. Add a transition from a later step back to an earlier one to close the loop.\"}"
+  },
+  "screen": "sequences\n+\nQuest engine\nge44647 alive check\nge44647 apply outcome\nge44647 count over cap\nge44647 cypher gate\nge44647 forever cap5\nge44647 forever default\nge44647 forever freeze\nge44647 forever huge\nge44647 one turn\nge44647 paced turns\nge44647 play 5 turns\nge44647 play until dead\nge44647 while typo\nge44647_spawn\nqc cypher gate\nqd gates\nqg count 2000 raised\nqg count over cap\nqg forever 20000\nqg forever cap5\nqg forever default\nqg forever huge\nqs sim turn\nqw play 5 turns\nqw play until dead\nqw_dice\nqw_look\nqw_spawn\nqw_travel\nfive turns\nfive turns 090f\nfive turns 1260\nfive turns 2f38\nfive turns 3dcb\nfive turns d2e3\nfive turns e49e\ntake_turn\nturn_090f\nturn_1260\nturn_2f38\nturn_3dcb\nturn_d2e3\nturn_e49e\ndescription\nadd\n\nno description yet. agents see a generic tool description until one is set.\n\nwebhook\n\u25b8\nparameters\n\ninputs appear here as the sequence reaches steps that pause for them. run the sequence to begin.\n\nfive turns e49e",
+  "shot": "qa-harness/artifacts/game-designer/RUN-game-designer-20261214T202925Z-e49e/gd.journey.first-loop-ui/02-loop-without-cycle.png",
+  "steps": [
+   "[admin] GET /api/spaces -> 200 in 5 ms",
+   "[admin] GET /api/spaces/QUEST_WORLD/sequences -> 200 in 442 ms",
+   "use the quest world ge44647_* in QUEST_WORLD (authored by _quest.py)",
+   "[browser] open http://127.0.0.1:5273/",
+   "[browser] fill email qa-admin@pona-flow.test, a password, and submit the form",
+   "[browser] click workbench ([data-testid=nav-workbench])",
+   "[browser] click 'create' ([data-testid=builder-operation-toggle-option-create])",
+   "[browser] click 'STEP' ([data-testid=builder-label-toggle-option-STEP])",
+   "[browser] click the node picker ([data-testid=builder-picker-toggle])",
+   "[browser] click '+ add new node' (text=+ add new node)",
+   "[browser] type 'turn_e49e' into the new node's name ([data-testid=inline-create-name])",
+   "[browser] press Enter",
+   "[browser] click step type 'operation' ([data-testid=builder-step-type-option-operation])",
+   "[browser] type 'alive_e49e' into evaluation name ([data-testid=builder-operation-name])",
+   "[browser] type '$hp' into condition X ([data-testid=builder-operation-x-0-0])",
+   "[browser] choose 'greater than' for the operator ([data-testid=builder-operation-operator-0-0])",
+   "[browser] type '0' into condition Y ([data-testid=builder-operation-y-0-0])",
+   "[browser] click '+ assignment' ([data-testid=builder-operation-add-assignment])",
+   "[browser] choose 'ALWAYS' for assignment 'when' ([data-testid=builder-operation-when-0])",
+   "[browser] choose 'append' for assignment 'collision' ([data-testid=builder-operation-collision-0])",
+   "[browser] type 'log' into assignment key ([data-testid=builder-operation-key-0])",
+   "[browser] type 'turn.' into assignment value ([data-testid=builder-operation-value-0])",
+   "[browser] click the create button ([data-testid=builder-create-operation-btn])",
+   "[browser] click confirm ([data-testid=modal-confirm-btn])",
+   "[browser] click '+' next to sequences ([data-testid=nav-add-sequence])",
+   "[browser] type 'five turns e49e' into sequence name ([data-testid=builder-sequence-name])",
+   "[browser] click the loop type menu (button:has-text('DAG (no looping)'))",
+   "[browser] click 'for (fixed count)' (button:has-text('for (fixed count)'))",
+   "[browser] type '5' into iterations (input[placeholder='how many passes'])",
+   "[browser] click the node picker (button:has-text('select or create node'))",
+   "[browser] click 'turn_e49e' in the picker menu ([data-testid=builder-picker-menu] >> text=turn_e49e)",
+   "[browser] click create sequence ([data-testid=builder-create-sequence-btn])",
+   "[browser] click the sequence 'five turns e49e' in the list ([data-testid=nav-sequence-item]:has-text('five turns e49e'))"
+  ]
+ },
+ "after_run": {
+  "screen": "sequences\n+\nQuest engine\nge44647 alive check\nge44647 apply outcome\nge44647 count over cap\nge44647 cypher gate\nge44647 forever cap5\nge44647 forever default\nge44647 forever freeze\nge44647 forever huge\nge44647 one turn\nge44647 paced turns\nge44647 play 5 turns\nge44647 play until dead\nge44647 while typo\nge44647_spawn\nqc cypher gate\nqd gates\nqg count 2000 raised\nqg count over cap\nqg forever 20000\nqg forever cap5\nqg forever default\nqg forever huge\nqs sim turn\nqw play 5 turns\nqw play until dead\nqw_dice\nqw_look\nqw_spawn\nqw_travel\nfive turns\nfive turns 090f\nfive turns 1260\nfive turns 2f38\nfive turns 3dcb\nfive turns d2e3\nfive turns e49e\ntake_turn\nturn_090f\nturn_1260\nturn_2f38\nturn_3dcb\nturn_d2e3\nturn_e49e\ndescription\nadd\n\nno description yet. agents see a generic tool description until one is set.\n\nwebhook\n\u25b8\nparameters\n\ninputs appear here as the sequence reaches steps that pause for them. run the sequence to begin.\n\nresult\nSUCCESS\nNo status\nNo response body returned.\nsuccessful execution\n\u00d7",
+  "shot": "qa-harness/artifacts/game-designer/RUN-game-designer-20261214T202925Z-e49e/gd.journey.first-loop-ui/04-loop-run.png",
+  "steps": [
+   "[admin] GET /api/spaces -> 200 in 5 ms",
+   "[admin] GET /api/spaces/QUEST_WORLD/sequences -> 200 in 442 ms",
+   "use the quest world ge44647_* in QUEST_WORLD (authored by _quest.py)",
+   "[browser] open http://127.0.0.1:5273/",
+   "[browser] fill email qa-admin@pona-flow.test, a password, and submit the form",
+   "[browser] click workbench ([data-testid=nav-workbench])",
+   "[browser] click 'create' ([data-testid=builder-operation-toggle-option-create])",
+   "[browser] click 'STEP' ([data-testid=builder-label-toggle-option-STEP])",
+   "[browser] click the node picker ([data-testid=builder-picker-toggle])",
+   "[browser] click '+ add new node' (text=+ add new node)",
+   "[browser] type 'turn_e49e' into the new node's name ([data-testid=inline-create-name])",
+   "[browser] press Enter",
+   "[browser] click step type 'operation' ([data-testid=builder-step-type-option-operation])",
+   "[browser] type 'alive_e49e' into evaluation name ([data-testid=builder-operation-name])",
+   "[browser] type '$hp' into condition X ([data-testid=builder-operation-x-0-0])",
+   "[browser] choose 'greater than' for the operator ([data-testid=builder-operation-operator-0-0])",
+   "[browser] type '0' into condition Y ([data-testid=builder-operation-y-0-0])",
+   "[browser] click '+ assignment' ([data-testid=builder-operation-add-assignment])",
+   "[browser] choose 'ALWAYS' for assignment 'when' ([data-testid=builder-operation-when-0])",
+   "[browser] choose 'append' for assignment 'collision' ([data-testid=builder-operation-collision-0])",
+   "[browser] type 'log' into assignment key ([data-testid=builder-operation-key-0])",
+   "[browser] type 'turn.' into assignment value ([data-testid=builder-operation-value-0])",
+   "[browser] click the create button ([data-testid=builder-create-operation-btn])",
+   "[browser] click confirm ([data-testid=modal-confirm-btn])",
+   "[browser] click '+' next to sequences ([data-testid=nav-add-sequence])",
+   "[browser] type 'five turns e49e' into sequence name ([data-testid=builder-sequence-name])",
+   "[browser] click the loop type menu (button:has-text('DAG (no looping)'))",
+   "[browser] click 'for (fixed count)' (button:has-text('for (fixed count)'))",
+   "[browser] type '5' into iterations (input[placeholder='how many passes'])",
+   "[browser] click the node picker (button:has-text('select or create node'))",
+   "[browser] click 'turn_e49e' in the picker menu ([data-testid=builder-picker-menu] >> text=turn_e49e)",
+   "[browser] click create sequence ([data-testid=builder-create-sequence-btn])",
+   "[browser] click the sequence 'five turns e49e' in the list ([data-testid=nav-sequence-item]:has-text('five turns e49e'))",
+   "[browser] click workbench ([data-testid=nav-workbench])",
+   "[browser] click 'create' ([data-testid=builder-operation-toggle-option-create])",
+   "[browser] click 'STEP' ([data-testid=builder-label-toggle-option-STEP])",
+   "[browser] click the node picker (button:has-text('select or create node'))",
+   "[browser] click 'turn_e49e' in the picker menu ([data-testid=builder-picker-menu] >> text=turn_e49e)",
+   "[browser] click 'link dots' ([data-testid=match-connect-toggle])",
+   "[browser] click the step's dot on the canvas (.matchGraphCanvas circle[data-port])",
+   "[browser] click the step's dot on the canvas (.matchGraphCanvas circle[data-port])",
+   "[browser] click 'done linking' (button:has-text('done linking'))",
+   "[browser] click the builder's run button (saves the link) ([data-testid=builder-run-btn])",
+   "[browser] click the sequence 'five turns e49e' in the list ([data-testid=nav-sequence-item]:has-text('five turns e49e'))",
+   "[browser] click run sequence ([data-testid=topbar-run-btn])"
+  ]
+ },
+ "actions": 40,
+ "seconds": 30.730753361999632,
+ "run_body": {
+  "status": "inactive",
+  "state_id": "ID_183a372062964da1bb5896ddcde84804",
+  "resolved": {
+   "ok": true,
+   "alive_e49e": false,
+   "log": "turn.turn.turn.turn.turn."
+  },
+  "executed": [
+   {
+    "step_id": "ID_8a4c422ffdd24f6b9db9fc6651ce6247",
+    "query_id": "",
+    "endpoint": "",
+    "kind": "operation",
+    "iteration": 0
+   },
+   {
+    "step_id": "ID_8a4c422ffdd24f6b9db9fc6651ce6247",
+    "query_id": "",
+    "endpoint": "",
+    "kind": "operation",
+    "iteration": 1
+   },
+   {
+    "step_id": "ID_8a4c422ffdd24f6b9db9fc6651ce6247",
+    "query_id": "",
+    "endpoint": "",
+    "kind": "operation",
+    "iteration": 2
+   },
+   {
+    "step_id": "ID_8a4c422ffdd24f6b9db9fc6651ce6247",
+    "query_id": "",
+    "endpoint": "",
+    "kind": "operation",
+    "iteration": 3
+   },
+   {
+    "step_id": "ID_8a4c422ffdd24f6b9db9fc6651ce6247",
+    "query_id": "",
+    "endpoint": "",
+    "kind": "operation",
+    "iteration": 4
+   }
+  ],
+  "final_result": {
+   "kind": "response",
+   "ok": true,
+   "response": ""
+  }
+ }
+}

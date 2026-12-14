@@ -1,0 +1,16 @@
+gd.random.cypher-gate: FAIL
+the step behind the gate ran in 5 of 5 runs (trail 'start.never.')
+
+Scenario gd.random.cypher-gate (qa-harness/scenarios/game-designer/g02_engine.py)
+Re-run: qa-harness/run.sh --only 'gd.random.cypher-gate'
+Steps taken:
+1. use the quest world ge44647_* in QUEST_WORLD (authored by _quest.py)
+2. the sequence 'ge44647 cypher gate' is ge44647_gate_start -> ge44647_gate_never, joined by create_step_transition(condition_type='cypher', condition='rand() < 0.0')
+3. [admin] POST /api/spaces/QUEST_WORLD/sequences/ID_79444082adf647188f57573409382a84/run body={"params": {}} -> 200 in 18 ms
+4. [admin] POST /api/spaces/QUEST_WORLD/sequences/ID_79444082adf647188f57573409382a84/run body={"params": {}} -> 200 in 16 ms
+5. [admin] POST /api/spaces/QUEST_WORLD/sequences/ID_79444082adf647188f57573409382a84/run body={"params": {}} -> 200 in 16 ms
+6. [admin] POST /api/spaces/QUEST_WORLD/sequences/ID_79444082adf647188f57573409382a84/run body={"params": {}} -> 200 in 17 ms
+7. [admin] POST /api/spaces/QUEST_WORLD/sequences/ID_79444082adf647188f57573409382a84/run body={"params": {}} -> 200 in 17 ms
+
+--- detail ---
+

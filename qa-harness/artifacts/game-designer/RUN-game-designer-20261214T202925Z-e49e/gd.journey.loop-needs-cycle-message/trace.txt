@@ -1,0 +1,102 @@
+gd.journey.loop-needs-cycle-message: FAIL
+the sequence was saved, Run is disabled and nothing on screen says why. The reason exists only in the network log: HTTP 500 {"error":"This sequence is set to loop (for) but its steps contain no cycle. Add a transition from a later step back to an earlier one to close the loop."}
+
+Scenario gd.journey.loop-needs-cycle-message (qa-harness/scenarios/game-designer/g01_journey.py)
+Re-run: qa-harness/run.sh --only 'gd.journey.loop-needs-cycle-message'
+Steps taken:
+1. [admin] GET /api/spaces -> 200 in 5 ms
+2. [admin] GET /api/spaces/QUEST_WORLD/sequences -> 200 in 442 ms
+3. use the quest world ge44647_* in QUEST_WORLD (authored by _quest.py)
+4. [browser] open http://127.0.0.1:5273/
+5. [browser] fill email qa-admin@pona-flow.test, a password, and submit the form
+6. [browser] click workbench ([data-testid=nav-workbench])
+7. [browser] click 'create' ([data-testid=builder-operation-toggle-option-create])
+8. [browser] click 'STEP' ([data-testid=builder-label-toggle-option-STEP])
+9. [browser] click the node picker ([data-testid=builder-picker-toggle])
+10. [browser] click '+ add new node' (text=+ add new node)
+11. [browser] type 'turn_e49e' into the new node's name ([data-testid=inline-create-name])
+12. [browser] press Enter
+13. [browser] click step type 'operation' ([data-testid=builder-step-type-option-operation])
+14. [browser] type 'alive_e49e' into evaluation name ([data-testid=builder-operation-name])
+15. [browser] type '$hp' into condition X ([data-testid=builder-operation-x-0-0])
+16. [browser] choose 'greater than' for the operator ([data-testid=builder-operation-operator-0-0])
+17. [browser] type '0' into condition Y ([data-testid=builder-operation-y-0-0])
+18. [browser] click '+ assignment' ([data-testid=builder-operation-add-assignment])
+19. [browser] choose 'ALWAYS' for assignment 'when' ([data-testid=builder-operation-when-0])
+20. [browser] choose 'append' for assignment 'collision' ([data-testid=builder-operation-collision-0])
+21. [browser] type 'log' into assignment key ([data-testid=builder-operation-key-0])
+22. [browser] type 'turn.' into assignment value ([data-testid=builder-operation-value-0])
+23. [browser] click the create button ([data-testid=builder-create-operation-btn])
+24. [browser] click confirm ([data-testid=modal-confirm-btn])
+25. [browser] click '+' next to sequences ([data-testid=nav-add-sequence])
+26. [browser] type 'five turns e49e' into sequence name ([data-testid=builder-sequence-name])
+27. [browser] click the loop type menu (button:has-text('DAG (no looping)'))
+28. [browser] click 'for (fixed count)' (button:has-text('for (fixed count)'))
+29. [browser] type '5' into iterations (input[placeholder='how many passes'])
+30. [browser] click the node picker (button:has-text('select or create node'))
+31. [browser] click 'turn_e49e' in the picker menu ([data-testid=builder-picker-menu] >> text=turn_e49e)
+32. [browser] click create sequence ([data-testid=builder-create-sequence-btn])
+33. [browser] click the sequence 'five turns e49e' in the list ([data-testid=nav-sequence-item]:has-text('five turns e49e'))
+34. the workbench's POST /api/sequence/compose answered 500: {"error":"This sequence is set to loop (for) but its steps contain no cycle. Add a transition from a later step back to an earlier one to close the loop."}
+35. run button enabled: False; the words cycle / loop back / transition on screen: False
+
+--- detail ---
+screen text after opening the sequence:
+sequences
++
+Quest engine
+ge44647 alive check
+ge44647 apply outcome
+ge44647 count over cap
+ge44647 cypher gate
+ge44647 forever cap5
+ge44647 forever default
+ge44647 forever freeze
+ge44647 forever huge
+ge44647 one turn
+ge44647 paced turns
+ge44647 play 5 turns
+ge44647 play until dead
+ge44647 while typo
+ge44647_spawn
+qc cypher gate
+qd gates
+qg count 2000 raised
+qg count over cap
+qg forever 20000
+qg forever cap5
+qg forever default
+qg forever huge
+qs sim turn
+qw play 5 turns
+qw play until dead
+qw_dice
+qw_look
+qw_spawn
+qw_travel
+five turns
+five turns 090f
+five turns 1260
+five turns 2f38
+five turns 3dcb
+five turns d2e3
+five turns e49e
+take_turn
+turn_090f
+turn_1260
+turn_2f38
+turn_3dcb
+turn_d2e3
+turn_e49e
+description
+add
+
+no description yet. agents see a generic tool description until one is set.
+
+webhook
+▸
+parameters
+
+inputs appear here as the sequence reaches steps that pause for them. run the sequence to begin.
+
+five turns e49e

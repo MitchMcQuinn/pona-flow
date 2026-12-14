@@ -1,0 +1,12 @@
+reg.runtime.params-type: FAIL
+params as a list answered 200, as a string 200; both ran the sequence
+
+Scenario reg.runtime.params-type (qa-harness/scenarios/regressions/r03_runtime.py)
+Re-run: qa-harness/run.sh --only 'reg.runtime.params-type'
+Steps taken:
+1. use the runtime fixtures qe2ee62_* in QA_SMOKE (authored by build_fixtures() in qa-harness/tools/fuzz_runtime.py)
+2. [admin] POST /api/spaces/QA_SMOKE/sequences/ID_898da63e176a4d6a83a44ba921290175/run body={"params": [1, 2, 3]} -> 200 in 19 ms
+3. [admin] POST /api/spaces/QA_SMOKE/sequences/ID_898da63e176a4d6a83a44ba921290175/run body={"params": "amount=5"} -> 200 in 19 ms
+
+--- detail ---
+

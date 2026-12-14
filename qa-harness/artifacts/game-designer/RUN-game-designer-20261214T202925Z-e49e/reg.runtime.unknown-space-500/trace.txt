@@ -1,0 +1,11 @@
+reg.runtime.unknown-space-500: FAIL
+HTTP 500: {"error":"Unknown space id: 'NO_SUCH_SPACE'"}
+
+Scenario reg.runtime.unknown-space-500 (qa-harness/scenarios/regressions/r03_runtime.py)
+Re-run: qa-harness/run.sh --only 'reg.runtime.unknown-space-500'
+Steps taken:
+1. use the runtime fixtures qe2ee62_* in QA_SMOKE (authored by build_fixtures() in qa-harness/tools/fuzz_runtime.py)
+2. [admin] POST /api/spaces/NO_SUCH_SPACE/sequences/ID_898da63e176a4d6a83a44ba921290175/run body={"params": {}} -> 500 in 4 ms response={"error":"Unknown space id: 'NO_SUCH_SPACE'"}
+
+--- detail ---
+{"error":"Unknown space id: 'NO_SUCH_SPACE'"}

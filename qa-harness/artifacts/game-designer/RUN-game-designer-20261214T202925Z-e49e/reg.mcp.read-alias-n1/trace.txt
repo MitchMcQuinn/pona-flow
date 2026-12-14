@@ -1,0 +1,12 @@
+reg.mcp.read-alias-n1: FAIL
+the saved read fails when run: HTTP 200 {"status":"error","state_id":"ID_90adab50ae294cecaf05879e689b56ac","message":"Neo4j error: {neo4j_code: Neo.ClientError.Statement.SyntaxError} {message: Variable `n1` not defined (line 1, column 80 (offset: 79))\n\"MATCH (qe2ee62_ticket:INSTANCE { attributive_label: 'qe2ee62_ticket' }) RETURN n1.tit
+
+Scenario reg.mcp.read-alias-n1 (qa-harness/scenarios/regressions/r02_mcp.py)
+Re-run: qa-harness/run.sh --only 'reg.mcp.read-alias-n1'
+Steps taken:
+1. use the runtime fixtures qe2ee62_* in QA_SMOKE (authored by build_fixtures() in qa-harness/tools/fuzz_runtime.py)
+2. [authoring-mcp] create_operation({"space_id": "QA_SMOKE", "name": "q263d10_n1 read", "operation": "read", "node_label": "INSTANCE", "attributive_label": "qe2ee62_ticket", "return_items": [{"expression": "n1.title", "alias": "found_title"}], "group_title": "QA harness", "add_as_sequence": true}) -> ok
+3. [admin] POST /api/spaces/QA_SMOKE/sequences/ID_1917b51b7d68490c9bb20b8cdcd7e358/run body={"params": {}} -> 200 in 29 ms
+
+--- detail ---
+{"status":"error","state_id":"ID_90adab50ae294cecaf05879e689b56ac","message":"Neo4j error: {neo4j_code: Neo.ClientError.Statement.SyntaxError} {message: Variable `n1` not defined (line 1, column 80 (offset: 79))\n\"MATCH (qe2ee62_ticket:INSTANCE { attributive_label: 'qe2ee62_ticket' }) RETURN n1.title AS found_title\"\n                                                                                ^} {gql_status: 50N42} {gql_status_description: error: general processing exception - unexpected error. Unexpected error has occurred. See debug log for details.}","resolved":{},"executed":[]}

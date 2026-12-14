@@ -1,0 +1,15 @@
+reg.runtime.unknown-sequence: FAIL
+REST answered 200 {"status":"inactive","state_id":"ID_954a3e087531401bac8dd2165859d6a0","resolved":{},"executed":[],"final_result":null}; the MCP call returned a success: {"status": "inactive", "state_id": "ID_d618fcfd43764667b7317a9f2a875e6a", "resolved": {}, "executed": [], "final_result": null}
+
+Scenario reg.runtime.unknown-sequence (qa-harness/scenarios/regressions/r03_runtime.py)
+Re-run: qa-harness/run.sh --only 'reg.runtime.unknown-sequence'
+Steps taken:
+1. [admin] POST /api/spaces/QA_SMOKE/agent-keys body={"name": "qa-unknown"} -> 200 in 7 ms
+2. [agent:qa-unknown@QA_SMOKE] POST /api/spaces/QA_SMOKE/sequences/ID_doesnotexist/run body={"params": {}} -> 200 in 18 ms
+3. [agent:qa-unknown@QA_SMOKE] POST /api/spaces/QA_SMOKE/mcp/ body={"jsonrpc": "2.0", "method": "tools/call", "params": {"name": "ID_doesnotexist", "arguments": {}}, "id": 1} -> 200 in 471 ms
+
+--- detail ---
+{
+  "rest": "{\"status\":\"inactive\",\"state_id\":\"ID_954a3e087531401bac8dd2165859d6a0\",\"resolved\":{},\"executed\":[],\"final_result\":null}",
+  "mcp": "{\"status\": \"inactive\", \"state_id\": \"ID_d618fcfd43764667b7317a9f2a875e6a\", \"resolved\": {}, \"executed\": [], \"final_result\": null}"
+}

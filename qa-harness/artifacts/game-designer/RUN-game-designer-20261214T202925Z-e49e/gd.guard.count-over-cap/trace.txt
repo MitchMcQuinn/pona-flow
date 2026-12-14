@@ -1,0 +1,12 @@
+gd.guard.count-over-cap: FAIL
+create_sequence accepted count 2000, then the run answered HTTP 500: {"error":"A for loop of 2000 iterations exceeds this sequence's maximum of 1000. Lower the count or raise the maximum."}
+
+Scenario gd.guard.count-over-cap (qa-harness/scenarios/game-designer/g03_guard.py)
+Re-run: qa-harness/run.sh --only 'gd.guard.count-over-cap'
+Steps taken:
+1. use the quest world ge44647_* in QUEST_WORLD (authored by _quest.py)
+2. [admin] POST /api/spaces/QUEST_WORLD/sequences/ID_6c550e7ee52d4f35b97e5d5d3462e4ab/run body={"params": {"hero": "Over-T202925Z-e49e-88290"}} -> 200 in 28 ms
+3. [admin] POST /api/spaces/QUEST_WORLD/sequences/ID_772892e4cd1042118d7ca9ce68ceaa2c/run body={"params": {"hero": "Over-T202925Z-e49e-88290", "go": "yes"}} -> 500 in 10 ms response={"error":"A for loop of 2000 iterations exceeds this sequence's maximum of 1000. Lower the count or raise the maximum."}
+
+--- detail ---
+

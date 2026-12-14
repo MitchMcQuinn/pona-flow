@@ -19,13 +19,14 @@ Shape of one turn (the cycle the count loop and the while loop both walk):
 
 from __future__ import annotations
 
+import os
+import re
 import sqlite3
 import time
 from dataclasses import asdict, dataclass, field
 from typing import Any
 
 from qalib import config
-from qalib.authoring import ToolError
 from qalib.flows import FlowBuilder, new_prefix
 
 SPACE_NAME = "Quest World"
@@ -35,10 +36,19 @@ AMBUSH_DAMAGE = 25
 SAFE_LOOT = 10
 START_HP = 100
 FREEZE_CAP = 3000  # passes of the write-free runaway loop used to measure the freeze
+HUGE_CAP = 100_000_000  # only saved, to show the cap has no upper limit
 PACED_PASSES = 3
 PACED_DELAY_SECONDS = 1
 STATE_FILE = "quest-world.json"
 DATA_DB = config.REPO_ROOT / "data.db"
+
+
+# A saved world that lacks one of these was authored by an older version of this file.
+REQUIRED_SEQUENCES = {
+    "spawn", "one turn", "play 5 turns", "play until dead", "apply outcome", "forever default",
+    "forever freeze", "forever huge", "forever cap5", "count over cap", "while typo", "paced turns",
+    "cypher gate", "alive check",
+}
 
 
 @dataclass
@@ -185,6 +195,7 @@ def _build(ctx: Any, space_id: str) -> World:
     b.link(tick, gate)
     b.sequence("forever default", gate, loop={"type": "for_while", "condition": forever})
     b.sequence("forever freeze", gate, loop={"type": "for_while", "condition": forever, "max_iterations": FREEZE_CAP})
+    b.sequence("forever huge", gate, loop={"type": "for_while", "condition": forever, "max_iterations": HUGE_CAP})  # never run
     b.sequence("count over cap", gate, loop={"type": "for", "count": 2000})
     b.sequence("while typo", gate, loop={"type": "for_while", "condition": {"parameter": "hp_left", "operator": ">", "value": "0"}})
 
@@ -239,7 +250,7 @@ def world(ctx: Any) -> World:
         return cached
     space_id = ctx.space(SPACE_NAME, "Game Designer persona: world and quest progression engine")
     saved = config.load_state(STATE_FILE)
-    if saved.get("sequences") and saved.get("space_id") == space_id:
+    if REQUIRED_SEQUENCES <= set(saved.get("sequences") or {}) and saved.get("space_id") == space_id:
         listed = {str(s.get("id")) for s in ctx.admin.list_sequences(space_id)}
         if set(saved["sequences"].values()) <= listed:
             found = World(**saved)
@@ -375,5 +386,17 @@ def catalog(ctx: Any) -> Catalog:
     return ctx.shared["quest_catalog"]
 
 
-def tool_error(err: ToolError) -> str:
-    return str(err)[:600]
+def scrub(text: str) -> str:
+    """Model replies are recorded as evidence; keep the chat and embedding settings out of them."""
+    for key, value in os.environ.items():
+        if key.startswith(("PONA_FLOW_CHAT_", "PONA_FLOW_EMBED_")) and len(value) >= 3:
+            text = re.sub(re.escape(value), "[redacted]", text, flags=re.IGNORECASE)
+    return text
+
+
+def bulk_client(ctx: Any) -> Any:
+    """An admin client whose requests are not written into the scenario's step list."""
+    client = ctx.session.admin().clone(label="bulk")
+    client.trace = []
+    ctx._cleanup.append(client.close)
+    return client
