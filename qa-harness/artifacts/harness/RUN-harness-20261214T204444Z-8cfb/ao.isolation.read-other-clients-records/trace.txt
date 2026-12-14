@@ -1,0 +1,13 @@
+ao.isolation.read-other-clients-records: FAIL
+a read-only Member of Bolt read Acme's secret record with one query to Bolt's own space
+
+Scenario ao.isolation.read-other-clients-records (qa-harness/scenarios/agency-owner/a03_isolation.py)
+Re-run: qa-harness/run.sh --only 'ao.isolation.read-other-clients-records'
+Steps taken:
+1. use the agency fixtures (two client spaces, one Member user each; see scenarios/agency-owner/_agency.py)
+2. [user:bolt] POST /api/auth/login body={"email": "bolt-client-dee5ea@agency-clients.test", "password": "<redacted>"} -> 200
+3. [user:bolt] POST /api/execute-query body={"space_id": "AO_CLIENT_BOLT", "operation": "read", "node_label": "INSTANCE", "cypher": ["MATCH (n:INSTANCE) RETURN n.attributive_label AS type, properties(n) AS record LIMIT 500"]} -> 200 in 54 ms
+
+--- detail ---
+[user:bolt] POST /api/execute-query (space AO_CLIENT_BOLT, read) -> 200; 17 records returned, 16 of them not Bolt's; Acme's secret record present: True
+sample: [{"type": "a62c113_post", "record": {"attributive_label": "a62c113_post", "id": "ID_3a1bbe5ca57045378b61ce56ad8a582b", "title": "acme confidential launch plan dee5ea", "status": "draft"}}]

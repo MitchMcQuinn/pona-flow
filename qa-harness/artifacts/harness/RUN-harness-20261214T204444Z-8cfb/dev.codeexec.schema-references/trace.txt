@@ -1,0 +1,17 @@
+dev.codeexec.schema-references: FAIL
+4 schema paths named in docs and source do not exist: ['Docs/EXECUTION-package.schema.json', 'Docs/QUERY-package.schema.json', 'Engine/CRUD-package.schema.json', 'Engine/QUERY-package.schema.json']; 50 of 50 stored runs are invalid against the EXECUTION schema
+
+Scenario dev.codeexec.schema-references (qa-harness/scenarios/ai-developer/d04_code_execution_removed.py)
+Re-run: qa-harness/run.sh --only 'dev.codeexec.schema-references'
+Steps taken:
+(no steps recorded)
+
+--- detail ---
+Docs/EXECUTION-package.schema.json  (named in App/composer/src/types.ts, Engine/schema/state-table.sql, Engine/server/execution_compose.py, README.md)
+Docs/QUERY-package.schema.json  (named in App/authoring/src/types.ts, App/composer/src/types.ts, App/ui/src/state/builder/types.ts)
+Engine/CRUD-package.schema.json  (named in README.md)
+Engine/QUERY-package.schema.json  (named in Engine/schema/queries-table.sql, README.md)
+jsonschema: 'operation' is not one of ['wait', 'join']
+jsonschema: Additional properties are not allowed ('assignments', 'evaluation' were unexpected)
+jsonschema: Additional properties are not allowed ('auto_generate' was unexpected)
+jsonschema: Additional properties are not allowed ('owner_id', 'sequence_query_id', 'space_id' were unexpected)

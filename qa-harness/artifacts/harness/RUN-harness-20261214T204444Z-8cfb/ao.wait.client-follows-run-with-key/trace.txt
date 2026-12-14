@@ -1,0 +1,20 @@
+ao.wait.client-follows-run-with-key: FAIL
+asking for the result of a finished run started the pipeline again: the call answered 'waiting' and the run is now 'waiting'
+
+Scenario ao.wait.client-follows-run-with-key (qa-harness/scenarios/agency-owner/a02_adversarial.py)
+Re-run: qa-harness/run.sh --only 'ao.wait.client-follows-run-with-key'
+Steps taken:
+1. use the agency fixtures (two client spaces, one Member user each; see scenarios/agency-owner/_agency.py)
+2. [admin] GET /api/sequence/in-flight?space_id=AO_CLIENT_ACME -> 200 in 3 ms
+3. [admin] POST /api/spaces/AO_CLIENT_ACME/agent-keys body={"name": "acme-client-key"} -> 200 in 7 ms
+4. [agent:acme-client-key@AO_CLIENT_ACME] POST /api/spaces/AO_CLIENT_ACME/sequences/ID_301da06dbf9242d08736ab63c30f7529/run body={"params": {"post": "post-7a459e"}} -> 200 in 27 ms
+5. [client] POST /api/hooks/<inbound token of event 'a62c113 client sign-off'> (application/json) body='{"decision": "approved"}' -> 200 {"status":"accepted","ran":[],"failed":[]}
+6. [admin] GET /api/sequence/status query={"state_id": "ID_4e13998e3c764761acdf84f1d34f8e40"} -> 200 in 2 ms
+7. [agent:acme-client-key@AO_CLIENT_ACME] POST /api/spaces/AO_CLIENT_ACME/sequences/ID_301da06dbf9242d08736ab63c30f7529/run body={"state_id": "ID_4e13998e3c764761acdf84f1d34f8e40", "params": {}} -> 200 in 15 ms
+8. [admin] GET /api/sequence/status query={"state_id": "ID_4e13998e3c764761acdf84f1d34f8e40"} -> 200 in 4 ms
+9. [admin] POST /api/sequence/stop body={"space_id": "AO_CLIENT_ACME", "state_id": "ID_4e13998e3c764761acdf84f1d34f8e40"} -> 200 in 8 ms
+
+--- detail ---
+run after the sign-off (admin session): status inactive, trail 'draft.design.copy.decide.publish.'
+the key's follow-up call: HTTP 200 {"status":"waiting","state_id":"ID_4e13998e3c764761acdf84f1d34f8e40","reason":"event","event_id":"ID_b4d8239fc68b4df4a9708faeeadebb85","step_id":"ID_885a5f98fe4448899eeaee068021c4ee"}
+run after the follow-up call (admin session): status waiting, reason event

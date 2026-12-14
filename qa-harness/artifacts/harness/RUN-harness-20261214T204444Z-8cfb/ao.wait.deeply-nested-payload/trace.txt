@@ -1,0 +1,16 @@
+ao.wait.deeply-nested-payload: FAIL
+the event URL answered HTTP 500 'Internal Server Error'
+
+Scenario ao.wait.deeply-nested-payload (qa-harness/scenarios/agency-owner/a02_adversarial.py)
+Re-run: qa-harness/run.sh --only 'ao.wait.deeply-nested-payload'
+Steps taken:
+1. use the agency fixtures (two client spaces, one Member user each; see scenarios/agency-owner/_agency.py)
+2. [admin] GET /api/sequence/in-flight?space_id=AO_CLIENT_ACME -> 200 in 3 ms
+3. [client] POST /api/hooks/<inbound token of event 'a62c113 client sign-off'> (application/json) body='[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[['... -> 500 Internal Server Error
+4. [anonymous] GET /healthz -> 200 in 16 ms
+
+--- detail ---
+engine log:
+  File "/usr/lib/python3.12/json/decoder.py", line 353, in raw_decode
+    obj, end = self.scan_once(s, idx)
+RecursionError: maximum recursion depth exceeded while decoding a JSON array from a unicode string

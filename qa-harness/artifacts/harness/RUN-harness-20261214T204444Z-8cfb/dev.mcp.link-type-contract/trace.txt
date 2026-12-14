@@ -1,0 +1,14 @@
+dev.mcp.link-type-contract: FAIL
+a part now 'contains' a supplier: [{'relationship': 'd63f9d4_contains', 'target_type': 'd63f9d4_supplier'}]
+
+Scenario dev.mcp.link-type-contract (qa-harness/scenarios/ai-developer/d03_mcp_adversarial.py)
+Re-run: qa-harness/run.sh --only 'dev.mcp.link-type-contract'
+Steps taken:
+1. use the bill-of-materials types and tools d63f9d4_* in QA_DEV (authored by build_bom() in qa-harness/scenarios/ai-developer/_dev_bom.py)
+2. [admin] POST /api/spaces/QA_DEV/agent-keys body={"name": "link-types"} -> 200 in 7 ms
+3. [agent:link-types@QA_DEV] POST /api/spaces/QA_DEV/mcp/ body={"jsonrpc": "2.0", "method": "tools/call", "params": {"name": "ID_6467e0d9e5d849b9a0ca9b148e3a5350", "arguments": {"sku": "LNK-FAD87B"}}, "id": 1} -> 200 in 41 ms
+4. [agent:link-types@QA_DEV] POST /api/spaces/QA_DEV/mcp/ body={"jsonrpc": "2.0", "method": "tools/call", "params": {"name": "ID_6ad3e502518f4ab38e21c9831bfd013e", "arguments": {"name": "Supplier FAD87B"}}, "id": 1} -> 200 in 41 ms
+5. [agent:link-types@QA_DEV] POST /api/spaces/QA_DEV/mcp/ body={"jsonrpc": "2.0", "method": "tools/call", "params": {"name": "ID_840bc92cc37f4759840958e8689a8b5f", "arguments": {"parent": "ID_b365f93e9efe4f188c4c5ae95501fa09", "child": "ID_d928316bad694205b0c3c69a84fdf977", "quantity": 1}}, "id": 1} -> 200 in 36 ms
+
+--- detail ---
+link_parts {parent: <part>, child: <supplier>} -> {"status": "inactive", "state_id": "ID_2dee9aaed5b0425ba024a9ed562b31f4", "resolved": {"parent": "ID_b365f93e9efe4f188c4c5ae95501fa09", "child": "ID_d928316bad694205b0c3c69a84fdf977", "quantity": 1, "ok": true}, "executed": [{"step_id": "ID_0906bf497f3c456f8dd8fa9f2ebbe697", "query_id": "ID_ad2a5a8b03104c88b577bcaae19b6659", "endpoint": ""}], "final_result": {"kind": "graph", "graph": {"nodes": [{"element_id": "4:00c0d1e0-03d5-4de3-b0a7-8dc7d884a677:220", "labels": ["INSTANCE"], "properties": {"

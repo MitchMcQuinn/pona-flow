@@ -1,0 +1,111 @@
+gd.journey.loop-result-visible: FAIL
+the response held 5 passes and log = 'turn.turn.turn.turn.turn.', but the screen shows none of it: 'result / SUCCESS / No status / No response body returned. / successful execution / ×'
+
+Scenario gd.journey.loop-result-visible (qa-harness/scenarios/game-designer/g01_journey.py)
+Re-run: qa-harness/run.sh --only 'gd.journey.loop-result-visible'
+Steps taken:
+1. [admin] GET /api/spaces -> 200 in 6 ms
+2. [admin] POST /api/spaces/create body={"name": "Quest World", "description": "Game Designer persona: world and quest progression engine"} -> 200 in 8 ms
+3. author the quest world in QUEST_WORLD through the authoring MCP: hero and turn_log schemas, a roll/encounter/ambush/safe/status turn cycle, count and while sequences, runaway and paced loops (qa-harness/scenarios/game-designer/_quest.py)
+4. [authoring-mcp] create_operation({"space_id": "QUEST_WORLD", "name": "g930829_hero schema", "operation": "create", "node_label": "SCHEMA", "attributive_label": "g930829_hero", "schema_properties": [{"key": "name", "value_type": "string", "is_required": true, "is_label": true}, {"key": "hp", "value_type": "number"}, {"key": "gold", "value_type": "number"}, {"key": "turns", "value_type": "number"}], "execute": true, "add_as_sequenc) -> ok
+5. [authoring-mcp] create_operation({"space_id": "QUEST_WORLD", "name": "g930829_turn_log schema", "operation": "create", "node_label": "SCHEMA", "attributive_label": "g930829_turn_log", "schema_properties": [{"key": "title", "value_type": "string", "is_required": true, "is_label": true}, {"key": "hero", "value_type": "string"}], "execute": true, "add_as_sequence": false}) -> ok
+6. [authoring-mcp] describe_schema({"space_id": "QUEST_WORLD", "attributive_label": "g930829_hero"}) -> ok
+7. [admin] GET /api/generate-id -> 200 in 2 ms
+8. [authoring-mcp] create_operation({"space_id": "QUEST_WORLD", "name": "g930829_spawn", "operation": "create", "node_label": "INSTANCE", "group_title": "Quest engine", "add_as_sequence": true, "query": {"id": "ID_f1443dbe144b4c19b93f6836ab3af963", "name": "g930829_spawn", "operation": "create", "parameters": [{"name": "hero", "data_type": "string", "value": "", "is_required": true, "schematic_properties": {"value_type": "string", ") -> ok
+9. [authoring-mcp] create_operation({"space_id": "QUEST_WORLD", "name": "g930829_roll", "group_title": "Quest engine", "node_label": "INSTANCE", "attributive_label": "g930829_hero", "where": [{"property_key": "name", "operator": "=", "value": "$hero"}], "add_as_sequence": false, "operation": "read", "parameters": [{"name": "hero", "is_required": true}], "return_items": [{"expression": "toInteger(rand() * 100)", "alias": "d100"}]}) -> ok
+10. [authoring-mcp] create_operation({"space_id": "QUEST_WORLD", "name": "g930829_encounter", "operation": "create", "node_label": "STEP", "attributive_label": "g930829_encounter", "add_as_sequence": false, "operation_step": {"name": "g930829_ambushed", "groups": [{"statements": [{"x": "$d100", "operator": "<", "y": 30}]}], "assignments": []}}) -> ok
+11. [authoring-mcp] create_operation({"space_id": "QUEST_WORLD", "name": "g930829_ambush", "group_title": "Quest engine", "node_label": "INSTANCE", "attributive_label": "g930829_hero", "where": [{"property_key": "name", "operator": "=", "value": "$hero"}], "add_as_sequence": false, "operation": "update", "parameters": [{"name": "hero", "is_required": true}], "set_expressions": ["g930829_hero.hp = g930829_hero.hp - 25", "g930829_hero.) -> ok
+12. [authoring-mcp] create_operation({"space_id": "QUEST_WORLD", "name": "g930829_safe", "group_title": "Quest engine", "node_label": "INSTANCE", "attributive_label": "g930829_hero", "where": [{"property_key": "name", "operator": "=", "value": "$hero"}], "add_as_sequence": false, "operation": "update", "parameters": [{"name": "hero", "is_required": true}], "set_expressions": ["g930829_hero.gold = g930829_hero.gold + 10", "g930829_her) -> ok
+13. [authoring-mcp] create_operation({"space_id": "QUEST_WORLD", "name": "g930829_status", "group_title": "Quest engine", "node_label": "INSTANCE", "attributive_label": "g930829_hero", "where": [{"property_key": "name", "operator": "=", "value": "$hero"}], "add_as_sequence": false, "operation": "read", "parameters": [{"name": "hero", "is_required": true}], "return_items": [{"expression": "g930829_hero.hp", "alias": "hp"}, {"expressio) -> ok
+14. [authoring-mcp] create_step_transition({"space_id": "QUEST_WORLD", "from_step": "g930829_roll", "to_step": "g930829_encounter"}) -> ok
+15. [authoring-mcp] create_step_transition({"space_id": "QUEST_WORLD", "from_step": "g930829_encounter", "to_step": "g930829_ambush", "condition_type": "parameter", "condition": "$g930829_ambushed", "condition_expected": true}) -> ok
+16. [authoring-mcp] create_step_transition({"space_id": "QUEST_WORLD", "from_step": "g930829_encounter", "to_step": "g930829_safe", "condition_type": "parameter", "condition": "$g930829_ambushed", "condition_expected": false}) -> ok
+17. [authoring-mcp] create_step_transition({"space_id": "QUEST_WORLD", "from_step": "g930829_ambush", "to_step": "g930829_status"}) -> ok
+18. [authoring-mcp] create_step_transition({"space_id": "QUEST_WORLD", "from_step": "g930829_safe", "to_step": "g930829_status"}) -> ok
+19. [authoring-mcp] create_step_transition({"space_id": "QUEST_WORLD", "from_step": "g930829_status", "to_step": "g930829_roll"}) -> ok
+20. [authoring-mcp] create_sequence({"space_id": "QUEST_WORLD", "entry_step": "g930829_roll", "name": "g930829 one turn", "group_title": "Quest engine", "description": "One turn: roll, resolve the encounter, report the hero.", "traversal": "downstream"}) -> ok
+21. [authoring-mcp] create_sequence({"space_id": "QUEST_WORLD", "entry_step": "g930829_roll", "name": "g930829 play 5 turns", "group_title": "Quest engine", "description": "Five turns.", "traversal": "downstream", "loop": {"type": "for", "count": 5}}) -> ok
+22. [authoring-mcp] create_sequence({"space_id": "QUEST_WORLD", "entry_step": "g930829_roll", "name": "g930829 play until dead", "group_title": "Quest engine", "description": "Turns while hp > 0.", "traversal": "downstream", "loop": {"type": "for_while", "condition": {"parameter": "hp", "operator": ">", "value": "0"}}}) -> ok
+23. [authoring-mcp] create_operation({"space_id": "QUEST_WORLD", "name": "g930829_apply", "group_title": "Quest engine", "node_label": "INSTANCE", "attributive_label": "g930829_hero", "where": [{"property_key": "name", "operator": "=", "value": "$hero"}], "add_as_sequence": false, "operation": "update", "parameters": [{"name": "hero", "is_required": true}, {"name": "damage", "value": "0"}, {"name": "loot", "value": "0"}], "set_expres) -> ok
+24. [authoring-mcp] describe_schema({"space_id": "QUEST_WORLD", "attributive_label": "g930829_turn_log"}) -> ok
+25. [admin] GET /api/generate-id -> 200 in 2 ms
+26. [authoring-mcp] create_operation({"space_id": "QUEST_WORLD", "name": "g930829_log", "operation": "create", "node_label": "INSTANCE", "group_title": "Quest engine", "add_as_sequence": false, "query": {"id": "ID_25dd4fe46e874ca6bd847d5b9567863e", "name": "g930829_log", "operation": "create", "parameters": [{"name": "outcome_label", "data_type": "string", "value": "", "is_required": true, "schematic_properties": {"value_type": "stri) -> ok
+27. [authoring-mcp] create_step_transition({"space_id": "QUEST_WORLD", "from_step": "g930829_apply", "to_step": "g930829_log"}) -> ok
+28. [authoring-mcp] create_sequence({"space_id": "QUEST_WORLD", "entry_step": "g930829_apply", "name": "g930829 apply outcome", "group_title": "Quest engine", "description": "Apply one encounter outcome to the hero and log it.", "traversal": "downstream"}) -> ok
+29. [authoring-mcp] create_operation({"space_id": "QUEST_WORLD", "name": "g930829_gate", "group_title": "Quest engine", "node_label": "INSTANCE", "attributive_label": "g930829_hero", "where": [{"property_key": "name", "operator": "=", "value": "$hero"}], "add_as_sequence": false, "operation": "read", "parameters": [{"name": "hero", "is_required": true}, {"name": "go", "is_required": true}], "return_items": [{"expression": "g930829_he) -> ok
+30. [authoring-mcp] create_operation({"space_id": "QUEST_WORLD", "name": "g930829_tick", "operation": "create", "node_label": "STEP", "attributive_label": "g930829_tick", "add_as_sequence": false, "operation_step": {"name": "g930829_tick_ran", "groups": [{"statements": [{"x": 1, "operator": "=", "y": 1}]}], "assignments": [{"when": "always", "type": "string", "key": "trail", "value": "t", "collision": "append"}]}}) -> ok
+31. [authoring-mcp] create_step_transition({"space_id": "QUEST_WORLD", "from_step": "g930829_gate", "to_step": "g930829_tick"}) -> ok
+32. [authoring-mcp] create_step_transition({"space_id": "QUEST_WORLD", "from_step": "g930829_tick", "to_step": "g930829_gate"}) -> ok
+33. [authoring-mcp] create_sequence({"space_id": "QUEST_WORLD", "entry_step": "g930829_gate", "name": "g930829 forever default", "group_title": "Quest engine", "description": "QA harness fixture: forever default", "traversal": "downstream", "loop": {"type": "for_while", "condition": {"parameter": "go", "operator": "=", "value": "yes"}}}) -> ok
+34. [authoring-mcp] create_sequence({"space_id": "QUEST_WORLD", "entry_step": "g930829_gate", "name": "g930829 forever freeze", "group_title": "Quest engine", "description": "QA harness fixture: forever freeze", "traversal": "downstream", "loop": {"type": "for_while", "condition": {"parameter": "go", "operator": "=", "value": "yes"}, "max_iterations": 3000}}) -> ok
+35. [authoring-mcp] create_sequence({"space_id": "QUEST_WORLD", "entry_step": "g930829_gate", "name": "g930829 forever huge", "group_title": "Quest engine", "description": "QA harness fixture: forever huge", "traversal": "downstream", "loop": {"type": "for_while", "condition": {"parameter": "go", "operator": "=", "value": "yes"}, "max_iterations": 100000000}}) -> ok
+36. [authoring-mcp] create_sequence({"space_id": "QUEST_WORLD", "entry_step": "g930829_gate", "name": "g930829 count over cap", "group_title": "Quest engine", "description": "QA harness fixture: count over cap", "traversal": "downstream", "loop": {"type": "for", "count": 2000}}) -> ok
+37. [authoring-mcp] create_sequence({"space_id": "QUEST_WORLD", "entry_step": "g930829_gate", "name": "g930829 while typo", "group_title": "Quest engine", "description": "QA harness fixture: while typo", "traversal": "downstream", "loop": {"type": "for_while", "condition": {"parameter": "hp_left", "operator": ">", "value": "0"}}}) -> ok
+38. [authoring-mcp] create_operation({"space_id": "QUEST_WORLD", "name": "g930829_wgate", "group_title": "Quest engine", "node_label": "INSTANCE", "attributive_label": "g930829_hero", "where": [{"property_key": "name", "operator": "=", "value": "$hero"}], "add_as_sequence": false, "operation": "read", "parameters": [{"name": "hero", "is_required": true}, {"name": "go", "is_required": true}], "return_items": [{"expression": "g930829_h) -> ok
+39. [authoring-mcp] create_operation({"space_id": "QUEST_WORLD", "name": "g930829_wtick", "group_title": "Quest engine", "node_label": "INSTANCE", "attributive_label": "g930829_hero", "where": [{"property_key": "name", "operator": "=", "value": "$hero"}], "add_as_sequence": false, "operation": "update", "parameters": [{"name": "hero", "is_required": true}], "set_expressions": ["g930829_hero.turns = g930829_hero.turns + 1"]}) -> ok
+40. [authoring-mcp] create_step_transition({"space_id": "QUEST_WORLD", "from_step": "g930829_wgate", "to_step": "g930829_wtick"}) -> ok
+41. [authoring-mcp] create_step_transition({"space_id": "QUEST_WORLD", "from_step": "g930829_wtick", "to_step": "g930829_wgate"}) -> ok
+42. [authoring-mcp] create_sequence({"space_id": "QUEST_WORLD", "entry_step": "g930829_wgate", "name": "g930829 forever cap5", "group_title": "Quest engine", "description": "QA harness fixture: forever cap5", "traversal": "downstream", "loop": {"type": "for_while", "condition": {"parameter": "go", "operator": "=", "value": "yes"}, "max_iterations": 5}}) -> ok
+43. [authoring-mcp] create_operation({"space_id": "QUEST_WORLD", "name": "g930829_pace", "group_title": "Quest engine", "node_label": "INSTANCE", "attributive_label": "g930829_hero", "where": [{"property_key": "name", "operator": "=", "value": "$hero"}], "add_as_sequence": false, "operation": "update", "parameters": [{"name": "hero", "is_required": true}], "set_expressions": ["g930829_hero.turns = g930829_hero.turns + 1"]}) -> ok
+44. [authoring-mcp] create_step_transition({"space_id": "QUEST_WORLD", "from_step": "g930829_pace", "to_step": "g930829_pace"}) -> ok
+45. [authoring-mcp] create_sequence({"space_id": "QUEST_WORLD", "entry_step": "g930829_pace", "name": "g930829 paced turns", "group_title": "Quest engine", "description": "Three turns, one second apart.", "traversal": "downstream", "loop": {"type": "for", "count": 3, "delay_seconds": 1}}) -> ok
+46. [authoring-mcp] create_operation({"space_id": "QUEST_WORLD", "name": "g930829_gate_start", "operation": "create", "node_label": "STEP", "attributive_label": "g930829_gate_start", "add_as_sequence": false, "operation_step": {"name": "g930829_gate_start_ran", "groups": [{"statements": [{"x": 1, "operator": "=", "y": 1}]}], "assignments": [{"when": "always", "type": "string", "key": "trail", "value": "start.", "collision": "append"}) -> ok
+47. [authoring-mcp] create_operation({"space_id": "QUEST_WORLD", "name": "g930829_gate_never", "operation": "create", "node_label": "STEP", "attributive_label": "g930829_gate_never", "add_as_sequence": false, "operation_step": {"name": "g930829_gate_never_ran", "groups": [{"statements": [{"x": 1, "operator": "=", "y": 1}]}], "assignments": [{"when": "always", "type": "string", "key": "trail", "value": "never.", "collision": "append"}) -> ok
+48. [authoring-mcp] create_step_transition({"space_id": "QUEST_WORLD", "from_step": "g930829_gate_start", "to_step": "g930829_gate_never", "condition_type": "cypher", "condition": "rand() < 0.0"}) -> ok
+49. [authoring-mcp] create_sequence({"space_id": "QUEST_WORLD", "entry_step": "g930829_gate_start", "name": "g930829 cypher gate", "group_title": "Quest engine", "description": "QA harness fixture: cypher gate", "traversal": "downstream"}) -> ok
+50. [authoring-mcp] create_operation({"space_id": "QUEST_WORLD", "name": "g930829_alive_check", "operation": "create", "node_label": "STEP", "attributive_label": "g930829_alive_check", "add_as_sequence": false, "operation_step": {"name": "g930829_alive", "groups": [{"statements": [{"x": "$hp", "operator": ">", "y": 0}]}], "assignments": [{"when": "always", "type": "string", "key": "trail", "value": "checked.", "collision": "append"}]) -> ok
+51. [authoring-mcp] create_sequence({"space_id": "QUEST_WORLD", "entry_step": "g930829_alive_check", "name": "g930829 alive check", "group_title": "Quest engine", "description": "QA harness fixture: alive check", "traversal": "downstream"}) -> ok
+52. [admin] GET /api/generate-id -> 200 in 2 ms
+53. [browser] open http://127.0.0.1:5273/
+54. [browser] fill email qa-admin@pona-flow.test, a password, and submit the form
+55. [browser] click workbench ([data-testid=nav-workbench])
+56. [browser] click 'create' ([data-testid=builder-operation-toggle-option-create])
+57. [browser] click 'STEP' ([data-testid=builder-label-toggle-option-STEP])
+58. [browser] click the node picker ([data-testid=builder-picker-toggle])
+59. [browser] click '+ add new node' (text=+ add new node)
+60. [browser] type 'turn_8cfb' into the new node's name ([data-testid=inline-create-name])
+61. [browser] press Enter
+62. [browser] click step type 'operation' ([data-testid=builder-step-type-option-operation])
+63. [browser] type 'alive_8cfb' into evaluation name ([data-testid=builder-operation-name])
+64. [browser] type '$hp' into condition X ([data-testid=builder-operation-x-0-0])
+65. [browser] choose 'greater than' for the operator ([data-testid=builder-operation-operator-0-0])
+66. [browser] type '0' into condition Y ([data-testid=builder-operation-y-0-0])
+67. [browser] click '+ assignment' ([data-testid=builder-operation-add-assignment])
+68. [browser] choose 'ALWAYS' for assignment 'when' ([data-testid=builder-operation-when-0])
+69. [browser] choose 'append' for assignment 'collision' ([data-testid=builder-operation-collision-0])
+70. [browser] type 'log' into assignment key ([data-testid=builder-operation-key-0])
+71. [browser] type 'turn.' into assignment value ([data-testid=builder-operation-value-0])
+72. [browser] click the create button ([data-testid=builder-create-operation-btn])
+73. [browser] click confirm ([data-testid=modal-confirm-btn])
+74. [browser] click '+' next to sequences ([data-testid=nav-add-sequence])
+75. [browser] type 'five turns 8cfb' into sequence name ([data-testid=builder-sequence-name])
+76. [browser] click the loop type menu (button:has-text('DAG (no looping)'))
+77. [browser] click 'for (fixed count)' (button:has-text('for (fixed count)'))
+78. [browser] type '5' into iterations (input[placeholder='how many passes'])
+79. [browser] click the node picker (button:has-text('select or create node'))
+80. [browser] click 'turn_8cfb' in the picker menu ([data-testid=builder-picker-menu] >> text=turn_8cfb)
+81. [browser] click create sequence ([data-testid=builder-create-sequence-btn])
+82. [browser] click the sequence 'five turns 8cfb' in the list ([data-testid=nav-sequence-item]:has-text('five turns 8cfb'))
+83. [browser] click workbench ([data-testid=nav-workbench])
+84. [browser] click 'create' ([data-testid=builder-operation-toggle-option-create])
+85. [browser] click 'STEP' ([data-testid=builder-label-toggle-option-STEP])
+86. [browser] click the node picker (button:has-text('select or create node'))
+87. [browser] click 'turn_8cfb' in the picker menu ([data-testid=builder-picker-menu] >> text=turn_8cfb)
+88. [browser] click 'link dots' ([data-testid=match-connect-toggle])
+89. [browser] click the step's dot on the canvas (.matchGraphCanvas circle[data-port])
+90. [browser] click the step's dot on the canvas (.matchGraphCanvas circle[data-port])
+91. [browser] click 'done linking' (button:has-text('done linking'))
+92. [browser] click the builder's run button (saves the link) ([data-testid=builder-run-btn])
+93. [browser] click the sequence 'five turns 8cfb' in the list ([data-testid=nav-sequence-item]:has-text('five turns 8cfb'))
+94. [browser] click run sequence ([data-testid=topbar-run-btn])
+95. the run's response held resolved = {"ok": true, "alive_8cfb": false, "log": "turn.turn.turn.turn.turn."} over 5 passes
+
+--- detail ---
+screen text after the run:
+
+result
+SUCCESS
+No status
+No response body returned.
+successful execution
+×

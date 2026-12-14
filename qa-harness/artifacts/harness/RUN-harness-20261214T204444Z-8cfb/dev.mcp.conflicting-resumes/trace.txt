@@ -1,0 +1,17 @@
+dev.mcp.conflicting-resumes: FAIL
+one paused run created 3 parts: ['RES-C61F3A-1', 'RES-C61F3A-2', 'RES-C61F3A-3']
+
+Scenario dev.mcp.conflicting-resumes (qa-harness/scenarios/ai-developer/d03_mcp_adversarial.py)
+Re-run: qa-harness/run.sh --only 'dev.mcp.conflicting-resumes'
+Steps taken:
+1. use the bill-of-materials types and tools d63f9d4_* in QA_DEV (authored by build_bom() in qa-harness/scenarios/ai-developer/_dev_bom.py)
+2. [admin] POST /api/spaces/QA_DEV/agent-keys body={"name": "resumes"} -> 200 in 7 ms
+3. [agent:resumes@QA_DEV] POST /api/spaces/QA_DEV/mcp/ body={"jsonrpc": "2.0", "method": "tools/call", "params": {"name": "ID_6467e0d9e5d849b9a0ca9b148e3a5350", "arguments": {"name": "Resume C61F3A"}}, "id": 1} -> 200 in 23 ms
+4. [agent:resumes@QA_DEV] POST /api/spaces/QA_DEV/mcp/ body={"jsonrpc": "2.0", "method": "tools/call", "params": {"name": "ID_6467e0d9e5d849b9a0ca9b148e3a5350", "arguments": {"state_id": "ID_040906ab750b41258c12d3ce84aca391", "sku": "RES-C61F3A-2"}}, "id": 1} -> 200 in 77 ms
+5. [agent:resumes@QA_DEV] POST /api/spaces/QA_DEV/mcp/ body={"jsonrpc": "2.0", "method": "tools/call", "params": {"name": "ID_6467e0d9e5d849b9a0ca9b148e3a5350", "arguments": {"state_id": "ID_040906ab750b41258c12d3ce84aca391", "sku": "RES-C61F3A-1"}}, "id": 1} -> 200 in 77 ms
+6. [agent:resumes@QA_DEV] POST /api/spaces/QA_DEV/mcp/ body={"jsonrpc": "2.0", "method": "tools/call", "params": {"name": "ID_6467e0d9e5d849b9a0ca9b148e3a5350", "arguments": {"state_id": "ID_040906ab750b41258c12d3ce84aca391", "sku": "RES-C61F3A-3"}}, "id": 1} -> 200 in 26 ms
+
+--- detail ---
+answer 1 -> {"status": "inactive", "state_id": "ID_040906ab750b41258c12d3ce84aca391", "resolved": {"sku": "RES-C61F3A-1", "name": "", "unit_cost": "", "id__d63f9d4_part": "ID_8f3e2046d7c544b8a148c0cb2a7cc6a1", "ok": true}, "executed": [{"step_id": "ID_5d5a5b3f903e4af5a4064e3cb89c3775", "query_id": "ID_d8bb9faaa
+answer 2 -> {"status": "inactive", "state_id": "ID_040906ab750b41258c12d3ce84aca391", "resolved": {"name": "Resume C61F3A", "sku": "RES-C61F3A-2", "unit_cost": "", "id__d63f9d4_part": "ID_57137e68c5d6482ea07b98e2ceacf2ec", "ok": true}, "executed": [{"step_id": "ID_5d5a5b3f903e4af5a4064e3cb89c3775", "query_id": 
+late third call -> {"status": "inactive", "state_id": "ID_040906ab750b41258c12d3ce84aca391", "resolved": {"sku": "RES-C61F3A-3", "name": "", "unit_cost": "", "id__d63f9d4_part": "ID_ff5ef6fc726c4ce786edef0a5bcbaece", "ok": true}, "executed": [{"step_id": "ID_5d5a5b3f903e4af5a4064e3cb89c3775", "query_id": "ID_d8bb9faaa

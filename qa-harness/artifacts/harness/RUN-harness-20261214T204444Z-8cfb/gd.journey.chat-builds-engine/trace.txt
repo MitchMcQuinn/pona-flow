@@ -1,0 +1,37 @@
+gd.journey.chat-builds-engine: FAIL
+after 3 turns (81 s, 47 s, 17 s) the space has 0 new sequences and the chat offers no control to apply its draft; 2 of its replies repeated an earlier request word for word. It last asked: 'Say how Turn encounter is simulated: the tic unit.'
+
+Scenario gd.journey.chat-builds-engine (qa-harness/scenarios/game-designer/g01_journey.py)
+Re-run: qa-harness/run.sh --only 'gd.journey.chat-builds-engine'
+Steps taken:
+1. use the quest world g930829_* in QUEST_WORLD (authored by _quest.py)
+2. [admin] GET /api/spaces/QUEST_WORLD/sequences -> 200 in 433 ms
+3. [browser] open http://127.0.0.1:5273/
+4. [browser] fill email qa-admin@pona-flow.test, a password, and submit the form
+5. [browser] click [data-testid=topbar-chat-btn] to open the chat view
+6. [browser] send the chat message "Build me a small quest engine in this space. A hero record with name, hp 100 and gold 0. A sequence 'quest turn' that rolls a random number: 30% of the time the hero is ambushed and loses 25 hp, otherwise finds 10 gold. Then a sequence that repeats the turn 5 times. Use your best judgement for anything else and build it now, without asking me more questions."
+7. reply 1 after 80.6 s: 'The plan is on the canvas.\n\nSay how Turn encounter is simulated: the tic unit.'
+8. [admin] GET /api/spaces/QUEST_WORLD/sequences -> 200 in 435 ms
+9. [browser] send the chat message 'Yes to everything. Use your defaults for every open point: names as you proposed, numbers as I gave them, and a fixed count of 5. Do not ask anything else. Build it now.'
+10. reply 2 after 46.9 s: 'The plan is on the canvas.\n\nSay how Turn encounter is simulated: the tic unit.'
+11. [admin] GET /api/spaces/QUEST_WORLD/sequences -> 200 in 444 ms
+12. [browser] send the chat message 'Yes to everything. Use your defaults for every open point: names as you proposed, numbers as I gave them, and a fixed count of 5. Do not ask anything else. Build it now.'
+13. reply 3 after 17.2 s: 'The plan is on the canvas.\n\nSay how Turn encounter is simulated: the tic unit.'
+14. [admin] GET /api/spaces/QUEST_WORLD/sequences -> 200 in 428 ms
+15. [admin] GET /api/spaces/QUEST_WORLD/sequences -> 200 in 415 ms
+
+--- detail ---
+--- reply 1 (80.6 s)
+The plan is on the canvas.
+
+Say how Turn encounter is simulated: the tic unit.
+
+--- reply 2 (46.9 s)
+The plan is on the canvas.
+
+Say how Turn encounter is simulated: the tic unit.
+
+--- reply 3 (17.2 s)
+The plan is on the canvas.
+
+Say how Turn encounter is simulated: the tic unit.

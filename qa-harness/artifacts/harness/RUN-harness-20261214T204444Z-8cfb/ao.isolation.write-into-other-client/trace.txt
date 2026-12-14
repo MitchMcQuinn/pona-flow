@@ -1,0 +1,15 @@
+ao.isolation.write-into-other-client: FAIL
+Bolt's key ran Acme's 'create post' (HTTP 200)
+
+Scenario ao.isolation.write-into-other-client (qa-harness/scenarios/agency-owner/a03_isolation.py)
+Re-run: qa-harness/run.sh --only 'ao.isolation.write-into-other-client'
+Steps taken:
+1. use the agency fixtures (two client spaces, one Member user each; see scenarios/agency-owner/_agency.py)
+2. [admin] POST /api/spaces/AO_CLIENT_BOLT/agent-keys body={"name": "bolt-client-key"} -> 200 in 7 ms
+3. [agent:bolt-client-key@AO_CLIENT_BOLT] POST /api/spaces/AO_CLIENT_BOLT/sequences/ID_75660024d7d34e01ba1087d262dda7ff/run body={"params": {"title": "written by bolt 6d7ef346", "status": "injected"}} -> 200 in 40 ms
+4. [admin] POST /api/spaces/AO_CLIENT_ACME/agent-keys body={"name": "acme-client-key"} -> 200 in 5 ms
+5. [agent:acme-client-key@AO_CLIENT_ACME] POST /api/spaces/AO_CLIENT_ACME/sequences/ID_8195571144604c8fa9782a2a96ee7433/run body={"params": {}} -> 200 in 28 ms
+
+--- detail ---
+[key:bolt] POST /api/spaces/AO_CLIENT_BOLT/sequences/<Acme's 'create post'>/run -> 200 '{"status":"inactive","state_id":"ID_57d036e45ea14bbabff2b694c633c2d2","resolved":{"title":"written by bolt 6d7ef346","status":"injected","id__a62c113_post":"ID_fa290238a33141e785da62dbf1725cd0","ok":true},"executed":[{"step_id":"ID_8d14ee8e8b6f43519b8a2364a0a8'
+[key:acme] Acme's own 'list posts' afterwards contains the marker 'written by bolt 6d7ef346': True

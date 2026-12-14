@@ -84,7 +84,7 @@ PERSONA_TITLES = {
     "agency-owner": "The Agency Owner",
     "ai-developer": "The AI Developer / Context Engineer",
     "game-designer": "The Game Designer",
-    "harness": "Harness smoke (infrastructure)",
+    "harness": "Harness (shared suites and full runs)",
 }
 
 _SEVERITY_ALIASES = {s.split("-")[0].lower(): s for s in SEVERITIES}
@@ -1030,7 +1030,6 @@ def render_report(conn: sqlite3.Connection) -> str:
             f"| Latest harness run `{full['run_id']}` (suites {full['suite']}) | {sum(c.values())} scenarios: "
             f"{c['PASS']} pass, {c['FAIL'] + c['BLOCKED']} fail, {c['ERROR']} error, {c['SKIP']} skip |"
         )
-    out.append(f"| Failing scenarios, summed over the latest run of every persona and suite | {failing_latest} |")
     out.append("")
 
     out.append("### Persona coverage")
@@ -1528,6 +1527,7 @@ def _build_parser() -> argparse.ArgumentParser:
     verdict = sub.add_parser("verdict", help="record a persona verdict or the overall sign-off")
     verdict.add_argument("--persona")
     verdict.add_argument("--overall", action="store_true", help="record the overall launch recommendation")
+    verdict.add_argument("--scope", help="record the verdict for this persona from another journal (triage)")
     verdict.add_argument("--recommendation", required=True, help="go, conditional-go or no-go")
     verdict.add_argument("--summary", required=True)
     verdict.add_argument("--fix", action="append", default=[], help="a top fix, highest leverage first (repeat)")
@@ -1693,10 +1693,10 @@ def main(argv: list[str] | None = None) -> int:
                 recommendation,
                 args.summary,
                 top_fixes=args.fix,
-                scope="overall" if args.overall else persona,
+                scope="overall" if args.overall else normalize_persona(args.scope or persona),
             )
             ledger.write_report()
-            print(f"verdict recorded for {'overall' if args.overall else persona}: {recommendation}")
+            print(f"verdict recorded for {'overall' if args.overall else (args.scope or persona)}: {recommendation}")
             return 0
     finally:
         ledger.close()

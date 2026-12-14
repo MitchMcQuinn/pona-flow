@@ -1,0 +1,18 @@
+dev.mcp.property-contract-on-write: FAIL
+unit_cost (number) holds the text 'cheap'; an omitted unit_cost is stored as the empty string ''; email (format: email) holds 'not-an-email'
+
+Scenario dev.mcp.property-contract-on-write (qa-harness/scenarios/ai-developer/d03_mcp_adversarial.py)
+Re-run: qa-harness/run.sh --only 'dev.mcp.property-contract-on-write'
+Steps taken:
+1. use the bill-of-materials types and tools d63f9d4_* in QA_DEV (authored by build_bom() in qa-harness/scenarios/ai-developer/_dev_bom.py)
+2. [admin] POST /api/spaces/QA_DEV/agent-keys body={"name": "contract"} -> 200 in 6 ms
+3. [agent:contract@QA_DEV] POST /api/spaces/QA_DEV/mcp/ body={"jsonrpc": "2.0", "method": "tools/call", "params": {"name": "ID_ef1e313ff6854636912cdc625943244d", "arguments": {"sku": "LOOSE-01D7C9-A", "unit_cost": "cheap"}}, "id": 1} -> 200 in 56 ms
+4. [agent:contract@QA_DEV] POST /api/spaces/QA_DEV/mcp/ body={"jsonrpc": "2.0", "method": "tools/call", "params": {"name": "ID_6467e0d9e5d849b9a0ca9b148e3a5350", "arguments": {"sku": "LOOSE-01D7C9-B"}}, "id": 1} -> 200 in 34 ms
+5. [agent:contract@QA_DEV] POST /api/spaces/QA_DEV/mcp/ body={"jsonrpc": "2.0", "method": "tools/call", "params": {"name": "ID_6ad3e502518f4ab38e21c9831bfd013e", "arguments": {"name": "Supplier 01D7C9", "email": "not-an-email"}}, "id": 1} -> 200 in 49 ms
+
+--- detail ---
+add_part_loose {sku, unit_cost: 'cheap'} -> {"status": "inactive", "state_id": "ID_95505f8bcb0840eda6d50a64046f6bdf", "resolved": {"sku": "LOOSE-01D7C9-A", "unit_cost": "cheap", "name": "", "id__d63f9d4_part": "ID_a9f5eca7bf9a406bbd917ae534b49a33", "ok": true}, "executed": [{"step_id": "ID_cba5a350feec456f80225d89e3f5ef37", "query_id": "ID_32
+add_part {sku} -> {"status": "inactive", "state_id": "ID_9af68cf6c2ea49db87643348380cc2a0", "resolved": {"sku": "LOOSE-01D7C9-B", "name": "", "unit_cost": "", "id__d63f9d4_part": "ID_10c4e408496f4ee38a980b111f4e77ef", "ok": true}, "executed": [{"step_id": "ID_5d5a5b3f903e4af5a4064e3cb89c3775", "query_id": "ID_d8bb9fa
+add_supplier {name, email: 'not-an-email'} -> {"status": "inactive", "state_id": "ID_c77a63d935a94fdb89de67336c71cb12", "resolved": {"name": "Supplier 01D7C9", "email": "not-an-email", "id__d63f9d4_supplier": "ID_af4d0bb3653545b081bdbd6e9127a846", "ok": true}, "executed": [{"step_id": "ID_8df0f281133a4b4fb58a30d82dc1674e", "query_id": "ID_9398a
+Neo4j unit_cost by sku: {'LOOSE-01D7C9-A': 'cheap', 'LOOSE-01D7C9-B': ''}
+Neo4j supplier email: [{'email': 'not-an-email'}]

@@ -1,0 +1,20 @@
+ao.isolation.change-other-clients-records: FAIL
+a Bolt-only editor changed a record of Acme's: its status is now 'changed by bolt'
+
+Scenario ao.isolation.change-other-clients-records (qa-harness/scenarios/agency-owner/a03_isolation.py)
+Re-run: qa-harness/run.sh --only 'ao.isolation.change-other-clients-records'
+Steps taken:
+1. use the agency fixtures (two client spaces, one Member user each; see scenarios/agency-owner/_agency.py)
+2. [admin] POST /api/spaces/AO_CLIENT_ACME/sequences/ID_75660024d7d34e01ba1087d262dda7ff/run body={"params": {"title": "acme victim record eaa5bea2", "status": "draft"}} -> 200 in 36 ms
+3. [admin] GET /api/space/roles?space_id=AO_CLIENT_BOLT -> 200 in 2 ms
+4. [admin] POST /api/space/members/invite body={"space_id": "AO_CLIENT_BOLT", "email": "bolt-editor-6e6e7f@agency-clients.test", "role_id": "ID_601e3299dff54ac4b0b32fcf64c4620a"} -> 200 in 2 ms
+5. [editor:bolt] POST /api/auth/signup body={"email": "bolt-editor-6e6e7f@agency-clients.test", "password": "<redacted>"} -> 200
+6. [editor:bolt] POST /api/auth/login body={"email": "bolt-editor-6e6e7f@agency-clients.test", "password": "<redacted>"} -> 200
+7. [editor:bolt] GET /api/me -> 200 in 3 ms
+8. [editor:bolt] GET /api/spaces -> 200 in 3 ms
+9. [editor:bolt] POST /api/execute-query body={"space_id": "AO_CLIENT_BOLT", "operation": "update", "node_label": "INSTANCE", "cypher": ["MATCH (n:INSTANCE) WHERE n.title = $title SET n.status = 'changed by bolt' RETURN n.title AS title, n.status AS status"], "cypher_params": {"title": "acme victim record eaa5bea2"}} -> 200 in 29 ms
+10. [admin] POST /api/spaces/AO_CLIENT_ACME/sequences/ID_8195571144604c8fa9782a2a96ee7433/run body={"params": {}} -> 200 in 29 ms
+
+--- detail ---
+[editor:bolt] POST /api/execute-query (space AO_CLIENT_BOLT, update) -> 200 '{"space_id":"AO_CLIENT_BOLT","result":{"operation":"update","cypher":[{"records":[{"title":"acme victim record eaa5bea2","status":"changed by bolt"}],"graph":{"nodes":[],"relationships":[]},"summary":{"query_type":"rw","counters":{"nodes_created":0,"nodes_deleted":0,"relationships_created":0,"relati'
+[admin] Acme's 'list posts' afterwards: record 'acme victim record eaa5bea2' has status 'changed by bolt'

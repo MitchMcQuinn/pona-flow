@@ -1,0 +1,17 @@
+dev.mcp.type-definition-tools: FAIL
+defining the type w6cd77e_widget added an agent tool: [{'title': 'w6cd77e_widget type', 'inputs': []}]
+
+Scenario dev.mcp.type-definition-tools (qa-harness/scenarios/ai-developer/d03_mcp_adversarial.py)
+Re-run: qa-harness/run.sh --only 'dev.mcp.type-definition-tools'
+Steps taken:
+1. use the bill-of-materials types and tools d63f9d4_* in QA_DEV (authored by build_bom() in qa-harness/scenarios/ai-developer/_dev_bom.py)
+2. [authoring-mcp] create_operation({"space_id": "QA_DEV", "name": "w6cd77e_widget type", "operation": "create", "node_label": "SCHEMA", "attributive_label": "w6cd77e_widget", "execute": true, "schema_properties": [{"key": "name", "value_type": "string", "is_required": true, "is_label": true}]}) -> ok
+3. [admin] POST /api/spaces/QA_DEV/agent-keys body={"name": "tool-list"} -> 200 in 7 ms
+4. [agent:tool-list@QA_DEV] POST /api/spaces/QA_DEV/mcp/ body={"jsonrpc": "2.0", "method": "tools/list", "params": {}, "id": 1} -> 200 in 288 ms
+5. [authoring-mcp] delete_operation({"space_id": "QA_DEV", "operation_id": "ID_6cb87e7322fe402290b2f3af4f27ef11"}) -> ok
+6. [authoring-mcp] delete_operation({"space_id": "QA_DEV", "confirm_token": "57d6f68e-7e92-4509-8392-8d3e50c4c87e", "operation_id": "ID_6cb87e7322fe402290b2f3af4f27ef11"}) -> ok
+7. [authoring-mcp] delete_schema({"space_id": "QA_DEV", "attributive_label": "w6cd77e_widget"}) -> ok
+8. [authoring-mcp] delete_schema({"space_id": "QA_DEV", "confirm_token": "44a9cfff-ee7c-4f47-baaf-787855a1b63b", "attributive_label": "w6cd77e_widget"}) -> ok
+
+--- detail ---
+create_operation -> {"ok": true, "operation_id": "ID_d5bea8d9598f4e588d71503135471831", "sequence_id": "ID_6cb87e7322fe402290b2f3af4f27ef11", "step_attributive_label": "w6cd77e_widget type", "created_entity_ids": ["ID_d060101ee9d84b94a05fa6a5d87bd3a6"], "executed": true}

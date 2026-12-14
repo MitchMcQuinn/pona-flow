@@ -1,0 +1,35 @@
+reg.mcp.operation-params-undiscovered: FAIL
+discovery parameters: []; MCP inputSchema properties: ['state_id']; neither names 'amount'
+
+Scenario reg.mcp.operation-params-undiscovered (qa-harness/scenarios/regressions/r02_mcp.py)
+Re-run: qa-harness/run.sh --only 'reg.mcp.operation-params-undiscovered'
+Steps taken:
+1. use the runtime fixtures q9c9e41_* in QA_SMOKE (authored by build_fixtures() in qa-harness/tools/fuzz_runtime.py)
+2. [admin] POST /api/spaces/QA_SMOKE/agent-keys body={"name": "qa-params"} -> 200 in 8 ms
+3. [agent:qa-params@QA_SMOKE] GET /api/spaces/QA_SMOKE/sequences -> 200 in 90 ms
+4. [agent:qa-params@QA_SMOKE] POST /api/spaces/QA_SMOKE/mcp/ body={"jsonrpc": "2.0", "method": "tools/list", "params": {}, "id": 1} -> 200 in 95 ms
+
+--- detail ---
+{
+  "discovery": {
+    "id": "ID_dbcce83629514797a095e1eef818eeca",
+    "name": "q9c9e41 branch",
+    "group_title": "QA harness",
+    "description": "QA harness fixture: branch",
+    "parameters": []
+  },
+  "tool": {
+    "name": "ID_dbcce83629514797a095e1eef818eeca",
+    "title": "q9c9e41 branch",
+    "description": "QA harness fixture: branch (group: QA harness) Returns the final result, a 'pending' payload when paused for operator input (parameters plus a state_id to resume with), or a 'waiting' payload when the run is parked on a timer, until, event, or loop delay and will resume without new parameters.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "state_id": {
+          "type": "string",
+          "description": "Resume token from a prior pending (operator input) result. Omit on the first call; pass it back (with the requested parameters) to continue a paused run."
+        }
+      }
+    }
+  }
+}

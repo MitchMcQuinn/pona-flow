@@ -1,0 +1,15 @@
+dev.mcp.write-matching-nothing: FAIL
+2 of 2 writes that matched nothing reported success: ["set_unit_cost {id: 'ID_does_not_exist', unit_cost: 5}", "link_parts {parent: <part>, child: 'ID_does_not_exist'}"]
+
+Scenario dev.mcp.write-matching-nothing (qa-harness/scenarios/ai-developer/d03_mcp_adversarial.py)
+Re-run: qa-harness/run.sh --only 'dev.mcp.write-matching-nothing'
+Steps taken:
+1. use the bill-of-materials types and tools d63f9d4_* in QA_DEV (authored by build_bom() in qa-harness/scenarios/ai-developer/_dev_bom.py)
+2. [admin] POST /api/spaces/QA_DEV/agent-keys body={"name": "no-match"} -> 200 in 8 ms
+3. [agent:no-match@QA_DEV] POST /api/spaces/QA_DEV/mcp/ body={"jsonrpc": "2.0", "method": "tools/call", "params": {"name": "ID_6467e0d9e5d849b9a0ca9b148e3a5350", "arguments": {"sku": "NOMATCH-36CC70"}}, "id": 1} -> 200 in 43 ms
+4. [agent:no-match@QA_DEV] POST /api/spaces/QA_DEV/mcp/ body={"jsonrpc": "2.0", "method": "tools/call", "params": {"name": "ID_b7ecac1660554ccebd100ecc3d865324", "arguments": {"id": "ID_does_not_exist", "unit_cost": 5}}, "id": 1} -> 200 in 48 ms
+5. [agent:no-match@QA_DEV] POST /api/spaces/QA_DEV/mcp/ body={"jsonrpc": "2.0", "method": "tools/call", "params": {"name": "ID_840bc92cc37f4759840958e8689a8b5f", "arguments": {"parent": "ID_06ded506a1da459399d2a367f52b049b", "child": "ID_does_not_exist", "quantity": 1}}, "id": 1} -> 200 in 28 ms
+
+--- detail ---
+set_unit_cost {id: 'ID_does_not_exist', unit_cost: 5} -> {"status": "inactive", "state_id": "ID_cf340e8423e84bebabebdd3cd3a4b07a", "resolved": {"id": "ID_does_not_exist", "unit_cost": 5, "ok": true}, "executed": [{"step_id": "ID_b7b2ce2c47e644da83a743da32b9314e", "query_id": "ID_85480bcab69f42519a5c15295e25414b", "endpoint": ""}], "final_result": {"kind": "table", "columns": [], "rows": []}}
+link_parts {parent: <part>, child: 'ID_does_not_exist'} -> {"status": "inactive", "state_id": "ID_905f184518474a279ec5f40d7c5f0e6a", "resolved": {"parent": "ID_06ded506a1da459399d2a367f52b049b", "child": "ID_does_not_exist", "quantity": 1, "ok": true}, "executed": [{"step_id": "ID_0906bf497f3c456f8dd8fa9f2ebbe697", "query_id": "ID_ad2a5a8b03104c88b577bcaae19b6659", "endpoint": ""}], "final_result": {"kind": "table", "columns": [], "rows": []}}

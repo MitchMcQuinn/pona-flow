@@ -1,0 +1,12 @@
+gd.engine.while-loop-unseeded: FAIL
+status 'inactive', 0 passes, message None; the hero is alive and untouched (hp 100, 0 turns)
+
+Scenario gd.engine.while-loop-unseeded (qa-harness/scenarios/game-designer/g02_engine.py)
+Re-run: qa-harness/run.sh --only 'gd.engine.while-loop-unseeded'
+Steps taken:
+1. use the quest world g930829_* in QUEST_WORLD (authored by _quest.py)
+2. [admin] POST /api/spaces/QUEST_WORLD/sequences/ID_7166a99c0e864f1286ec755620b5da34/run body={"params": {"hero": "Unseeded-T204444Z-8cfb-267"}} -> 200 in 40 ms
+3. [admin] POST /api/spaces/QUEST_WORLD/sequences/ID_c207f8a892624e5d91f756038cf9cb05/run body={"params": {"hero": "Unseeded-T204444Z-8cfb-267"}} -> 200 in 26 ms
+
+--- detail ---
+response: {'status': 'inactive', 'state_id': 'ID_d09c51169bec460e8962b2394e027816', 'resolved': {'hero': 'Unseeded-T204444Z-8cfb-267'}, 'executed': [], 'final_result': None}

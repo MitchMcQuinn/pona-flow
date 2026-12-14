@@ -1,0 +1,24 @@
+gd.load.paced-loops: FAIL
+4 of 6 callers could not read their run's result (404 {"error":"state not found"}); all 6 heroes did get their 3 turns in Neo4j, but SQLite kept 1 of the 6 run states and 6 audit row(s)
+
+Scenario gd.load.paced-loops (qa-harness/scenarios/game-designer/g04_load.py)
+Re-run: qa-harness/run.sh --only 'gd.load.paced-loops'
+Steps taken:
+1. use the quest world g930829_* in QUEST_WORLD (authored by _quest.py)
+2. [admin] POST /api/spaces/QUEST_WORLD/sequences/ID_7166a99c0e864f1286ec755620b5da34/run body={"params": {"hero": "Paced0-T204444Z-8cfb-47122"}} -> 200 in 47 ms
+3. [admin] POST /api/spaces/QUEST_WORLD/sequences/ID_7166a99c0e864f1286ec755620b5da34/run body={"params": {"hero": "Paced1-T204444Z-8cfb-47122"}} -> 200 in 31 ms
+4. [admin] POST /api/spaces/QUEST_WORLD/sequences/ID_7166a99c0e864f1286ec755620b5da34/run body={"params": {"hero": "Paced2-T204444Z-8cfb-47122"}} -> 200 in 35 ms
+5. [admin] POST /api/spaces/QUEST_WORLD/sequences/ID_7166a99c0e864f1286ec755620b5da34/run body={"params": {"hero": "Paced3-T204444Z-8cfb-47122"}} -> 200 in 38 ms
+6. [admin] POST /api/spaces/QUEST_WORLD/sequences/ID_7166a99c0e864f1286ec755620b5da34/run body={"params": {"hero": "Paced4-T204444Z-8cfb-47122"}} -> 200 in 39 ms
+7. [admin] POST /api/spaces/QUEST_WORLD/sequences/ID_7166a99c0e864f1286ec755620b5da34/run body={"params": {"hero": "Paced5-T204444Z-8cfb-47122"}} -> 200 in 37 ms
+8. 6 threads: POST .../sequences/<paced turns>/run with one hero each, then GET /api/sequence/status?state_id= every 0.4 s
+9. Paced0-T204444Z-8cfb-47122: state ID_4d3ccebc3ebb4ac9a2d8504f6bf566c6 statuses ['waiting', 'inactive']; Neo4j turns 3
+10. Paced1-T204444Z-8cfb-47122: state ID_310590a03097494c8f5a483b392ce742 statuses ['waiting'] -> 404 {"error":"state not found"}; Neo4j turns 3
+11. Paced2-T204444Z-8cfb-47122: state ID_5e60749ca312458e990faf34913f7751 statuses ['waiting'] -> 404 {"error":"state not found"}; Neo4j turns 3
+12. Paced3-T204444Z-8cfb-47122: state ID_61bfd1116d604e7ab3d03366ad55c9b7 statuses ['waiting'] -> 404 {"error":"state not found"}; Neo4j turns 3
+13. Paced4-T204444Z-8cfb-47122: state ID_82969ddd18274d2195cec9dfbbefb728 statuses ['waiting'] -> 404 {"error":"state not found"}; Neo4j turns 3
+14. Paced5-T204444Z-8cfb-47122: state ID_633bebe0066c4ee3b3c4bc1b2dd92c2f statuses ['waiting', 'inactive']; Neo4j turns 3
+15. counts: Neo4j heroes with 3 turns 6/6; SQLite audit rows 6, run states still stored 1/6
+
+--- detail ---
+

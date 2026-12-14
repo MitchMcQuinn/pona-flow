@@ -1,0 +1,15 @@
+ao.journey.join-step-alone: FAIL
+composing a lone join step answered HTTP 500
+
+Scenario ao.journey.join-step-alone (qa-harness/scenarios/agency-owner/a01_journey.py)
+Re-run: qa-harness/run.sh --only 'ao.journey.join-step-alone'
+Steps taken:
+1. use the agency fixtures (two client spaces, one Member user each; see scenarios/agency-owner/_agency.py)
+2. [authoring-mcp] create_operation({"space_id": "AO_CLIENT_ACME", "name": "q51799e_lonely_join", "operation": "create", "node_label": "STEP", "attributive_label": "q51799e_lonely_join", "add_as_sequence": true, "join_step": {}}) -> ok
+3. [admin] GET /api/spaces/AO_CLIENT_ACME/sequences -> 200 in 173 ms
+4. [admin] POST /api/sequence/compose body={"space_id": "AO_CLIENT_ACME", "query_id": "ID_0fa8578b00cb46d88b3e9e13b048e774"} -> 500 in 9 ms response={"error":"Join step 'ID_ee003638133f4542854aaaf4d2b22ad6' has no incoming transition in this sequence. Draw the arms into the join; the outgoing edge is the continuation."}
+5. [admin] POST /api/spaces/AO_CLIENT_ACME/sequences/ID_0fa8578b00cb46d88b3e9e13b048e774/run body={"params": {}} -> 500 in 8 ms response={"error":"Join step 'ID_ee003638133f4542854aaaf4d2b22ad6' has no incoming transition in this sequence. Draw the arms into the join; the outgoing edge is the continuation."}
+
+--- detail ---
+POST /api/sequence/compose -> 500 {"error":"Join step 'ID_ee003638133f4542854aaaf4d2b22ad6' has no incoming transition in this sequence. Draw the arms into the join; the outgoing edge is the continuation."}
+POST /api/spaces/AO_CLIENT_ACME/sequences/ID_0fa8578b00cb46d88b3e9e13b048e774/run -> 500 {"error":"Join step 'ID_ee003638133f4542854aaaf4d2b22ad6' has no incoming transition in this sequence. Draw the arms into the join; the outgoing edge is the continuation."}

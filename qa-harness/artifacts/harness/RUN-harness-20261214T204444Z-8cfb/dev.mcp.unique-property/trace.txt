@@ -1,0 +1,17 @@
+dev.mcp.unique-property: FAIL
+sku was defined unique; the type reports is_key=False and 2 parts share the sku UNIQ-025616
+
+Scenario dev.mcp.unique-property (qa-harness/scenarios/ai-developer/d03_mcp_adversarial.py)
+Re-run: qa-harness/run.sh --only 'dev.mcp.unique-property'
+Steps taken:
+1. use the bill-of-materials types and tools d63f9d4_* in QA_DEV (authored by build_bom() in qa-harness/scenarios/ai-developer/_dev_bom.py)
+2. [authoring-mcp] describe_schema({"attributive_label": "d63f9d4_part", "space_id": "QA_DEV"}) -> ok
+3. [admin] POST /api/spaces/QA_DEV/agent-keys body={"name": "unique"} -> 200 in 8 ms
+4. [agent:unique@QA_DEV] POST /api/spaces/QA_DEV/mcp/ body={"jsonrpc": "2.0", "method": "tools/call", "params": {"name": "ID_6467e0d9e5d849b9a0ca9b148e3a5350", "arguments": {"sku": "UNIQ-025616", "name": "original"}}, "id": 1} -> 200 in 59 ms
+5. [agent:unique@QA_DEV] POST /api/spaces/QA_DEV/mcp/ body={"jsonrpc": "2.0", "method": "tools/call", "params": {"name": "ID_6467e0d9e5d849b9a0ca9b148e3a5350", "arguments": {"sku": "UNIQ-025616", "name": "duplicate"}}, "id": 1} -> 200 in 36 ms
+
+--- detail ---
+describe_schema -> sku: {"key": "sku", "value_type": "string", "is_required": true, "is_key": false, "is_label": true, "is_indexed": false, "is_embedded": false, "format": "any"}
+add_part #1 -> {"status": "inactive", "state_id": "ID_0b1ddbba67a246e0a31dd9a1c1b2c142", "resolved": {"sku": "UNIQ-025616", "name": "original", "unit_cost": "", "id__d63f9d4_part": "ID_08349070a9a24e1c9cd1e830dc65e6
+add_part #2 -> {"status": "inactive", "state_id": "ID_bfb6e17b4dd641f0a8786ce2ec828636", "resolved": {"sku": "UNIQ-025616", "name": "duplicate", "unit_cost": "", "id__d63f9d4_part": "ID_1e29b9a33a7840c380db2063d94f0
+Neo4j: [{'id': 'ID_1e29b9a33a7840c380db2063d94f07d6', 'sku': 'UNIQ-025616', 'name': 'duplicate', 'unit_cost': ''}, {'id': 'ID_08349070a9a24e1c9cd1e830dc65e66d', 'sku': 'UNIQ-025616', 'name': 'original', 'unit_cost': ''}]

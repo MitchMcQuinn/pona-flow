@@ -1,0 +1,18 @@
+dev.mcp.conflicting-links: FAIL
+after re-linking with quantity 5 and then with no quantity, 3 links join the two parts (quantities ['', 2, 5])
+
+Scenario dev.mcp.conflicting-links (qa-harness/scenarios/ai-developer/d03_mcp_adversarial.py)
+Re-run: qa-harness/run.sh --only 'dev.mcp.conflicting-links'
+Steps taken:
+1. use the bill-of-materials types and tools d63f9d4_* in QA_DEV (authored by build_bom() in qa-harness/scenarios/ai-developer/_dev_bom.py)
+2. [admin] POST /api/spaces/QA_DEV/agent-keys body={"name": "links"} -> 200 in 9 ms
+3. [agent:links@QA_DEV] POST /api/spaces/QA_DEV/mcp/ body={"jsonrpc": "2.0", "method": "tools/call", "params": {"name": "ID_6467e0d9e5d849b9a0ca9b148e3a5350", "arguments": {"sku": "LK-7C3EA3-BIKE"}}, "id": 1} -> 200 in 36 ms
+4. [agent:links@QA_DEV] POST /api/spaces/QA_DEV/mcp/ body={"jsonrpc": "2.0", "method": "tools/call", "params": {"name": "ID_6467e0d9e5d849b9a0ca9b148e3a5350", "arguments": {"sku": "LK-7C3EA3-WHEEL"}}, "id": 1} -> 200 in 39 ms
+5. 12 concurrent link_parts {parent: <bike>, child: <wheel>, quantity: 2}
+6. [agent:links@QA_DEV] POST /api/spaces/QA_DEV/mcp/ body={"jsonrpc": "2.0", "method": "tools/call", "params": {"name": "ID_840bc92cc37f4759840958e8689a8b5f", "arguments": {"parent": "ID_1b1fe543a6b342988fc6e9a685ea294e", "child": "ID_fbf12a6c355745709f009fcdf0ff4d17", "quantity": 5}}, "id": 1} -> 200 in 36 ms
+7. [agent:links@QA_DEV] POST /api/spaces/QA_DEV/mcp/ body={"jsonrpc": "2.0", "method": "tools/call", "params": {"name": "ID_840bc92cc37f4759840958e8689a8b5f", "arguments": {"parent": "ID_1b1fe543a6b342988fc6e9a685ea294e", "child": "ID_fbf12a6c355745709f009fcdf0ff4d17"}}, "id": 1} -> 200 in 52 ms
+8. [agent:links@QA_DEV] POST /api/spaces/QA_DEV/mcp/ body={"jsonrpc": "2.0", "method": "tools/call", "params": {"name": "ID_25a6d3f606a54bff9d349ebe8ba4ce6a", "arguments": {"sku": "LK-7C3EA3-BIKE"}}, "id": 1} -> 200 in 25 ms
+
+--- detail ---
+Neo4j quantities: ['', 2, 5]
+direct_components -> [{'component_sku': 'LK-7C3EA3-WHEEL', 'component_quantity': ''}, {'component_sku': 'LK-7C3EA3-WHEEL', 'component_quantity': 5}, {'component_sku': 'LK-7C3EA3-WHEEL', 'component_quantity': 2}]

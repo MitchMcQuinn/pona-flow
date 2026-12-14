@@ -209,6 +209,41 @@ python3 qa-harness/track.py verdict --overall --recommendation no-go --summary "
 persona coverage, and the top 5 fixes ranked by severity, leverage and how often they were
 seen.
 
+### Triage across personas
+
+When several personas have published, their ledgers are combined under the persona
+`triage`, which has its own journal (`journal/triage.jsonl`), so no persona's journal is
+edited.
+
+```bash
+# The same defect logged twice: keep one, fold the other in. The duplicate's steps,
+# hypothesis and evidence stay in the ledger and are printed under the defect that stays.
+# From then on its dedupe key leads to that defect, so a scenario that reproduces it
+# re-observes the right one.
+python3 qa-harness/track.py defect merge --id DEF-agency-owner-002 --into DEF-game-designer-001 \
+    --note "why they are the same defect"
+python3 qa-harness/track.py defect unmerge --id DEF-agency-owner-002      # undo
+
+# A severity decision. The note is the reason; the old and new level are recorded with it.
+python3 qa-harness/track.py defect update --persona triage --id DEF-game-designer-013 \
+    --severity P0 --note "rule and reason"
+
+# Written parts of the report (Markdown). --under scorecard or defects; lower --position first.
+python3 qa-harness/track.py section set --id five-minute-audit --title "The 5-minute first-workflow audit" \
+    --under scorecard --position 20 --file audit.md
+python3 qa-harness/track.py section show --id five-minute-audit > audit.md   # to edit and set again
+python3 qa-harness/track.py section list
+
+# A persona's verdict recorded at triage, and the overall sign-off with the top five fixes.
+python3 qa-harness/track.py verdict --persona triage --scope game-designer --recommendation no-go --summary "..."
+python3 qa-harness/track.py verdict --persona triage --overall --recommendation no-go --summary "..." \
+    --fix "first fix, with the defects it closes" --fix "second fix" ...
+```
+
+The report prints every `triage` decision in one table under "Triage decisions". The
+final full run is `qa-harness/run.sh --fresh --suite all` (smoke first, then regressions,
+then every persona's suite).
+
 ## Adding scenarios for a persona
 
 Put Python files in `scenarios/<persona>/`. Each scenario is a decorated function:

@@ -1,0 +1,25 @@
+ao.isolation.borrowed-state-id: FAIL
+5 call(s) accepted another space's state_id: [agent:bolt-client-key@AO_CLIENT_BOLT] POST /api/spaces/<Bolt>/sequences/ID_26d7ba9bb9c14713a97876ab4c85e078/run with the state_id of Acme's finished 'list posts' run -> 200 WITH Acme's secret record: '{"status":"inactive","state_id":"ID_ae9a3c90e38f40908b091e4d1a7c4b76","resolved":{"post_title":"acme confidential launch plan dee5ea","post_status":"draft","ok":true},"executed":[{"step_id":"ID_293f43' | [user:bolt] POST /api/sequence/run with the state_id of Acme's finished 'list posts' run -> 200 WITH Acme's secret record: '{"status":"inactive","state_id":"ID_ae9a3c90e38f40908b091e4d1a7c4b76","resolved":{"post_title":"acme confidential launch plan dee5ea","post_status":"draft","ok":true},"ex
+
+Scenario ao.isolation.borrowed-state-id (qa-harness/scenarios/agency-owner/a03_isolation.py)
+Re-run: qa-harness/run.sh --only 'ao.isolation.borrowed-state-id'
+Steps taken:
+1. use the agency fixtures (two client spaces, one Member user each; see scenarios/agency-owner/_agency.py)
+2. [user:bolt] POST /api/auth/login body={"email": "bolt-client-dee5ea@agency-clients.test", "password": "<redacted>"} -> 200
+3. [admin] POST /api/spaces/AO_CLIENT_BOLT/agent-keys body={"name": "bolt-client-key"} -> 200 in 7 ms
+4. [admin] POST /api/spaces/AO_CLIENT_ACME/sequences/ID_8195571144604c8fa9782a2a96ee7433/run body={"params": {}} -> 200 in 46 ms
+5. [agent:bolt-client-key@AO_CLIENT_BOLT] POST /api/spaces/AO_CLIENT_BOLT/sequences/ID_26d7ba9bb9c14713a97876ab4c85e078/run body={"state_id": "ID_ae9a3c90e38f40908b091e4d1a7c4b76", "params": {}} -> 200 in 20 ms
+6. [user:bolt] POST /api/sequence/run body={"space_id": "AO_CLIENT_BOLT", "state_id": "ID_ae9a3c90e38f40908b091e4d1a7c4b76", "params": {}} -> 200 in 15 ms
+7. [admin] POST /api/spaces/AO_CLIENT_ACME/sequences/ID_301da06dbf9242d08736ab63c30f7529/run body={"params": {}} -> 200 in 20 ms
+8. [agent:bolt-client-key@AO_CLIENT_BOLT] POST /api/spaces/AO_CLIENT_BOLT/sequences/ID_301da06dbf9242d08736ab63c30f7529/run body={"state_id": "ID_a2bf5be6095b44009ed7fd618681120d", "params": {"decision": "approved"}} -> 200 in 5 ms
+9. [user:bolt] POST /api/spaces/AO_CLIENT_BOLT/sequences/ID_301da06dbf9242d08736ab63c30f7529/run body={"state_id": "ID_a2bf5be6095b44009ed7fd618681120d", "params": {"decision": "approved"}} -> 200 in 3 ms
+10. [admin] GET /api/sequence/status query={"state_id": "ID_a2bf5be6095b44009ed7fd618681120d"} -> 200 in 3 ms
+11. [user:bolt] POST /api/sequence/stop body={"space_id": "AO_CLIENT_BOLT", "state_id": "ID_a2bf5be6095b44009ed7fd618681120d"} -> 200 in 10 ms
+12. [admin] GET /api/sequence/status query={"state_id": "ID_a2bf5be6095b44009ed7fd618681120d"} -> 200 in 2 ms
+
+--- detail ---
+[agent:bolt-client-key@AO_CLIENT_BOLT] POST /api/spaces/<Bolt>/sequences/ID_26d7ba9bb9c14713a97876ab4c85e078/run with the state_id of Acme's finished 'list posts' run -> 200 WITH Acme's secret record: '{"status":"inactive","state_id":"ID_ae9a3c90e38f40908b091e4d1a7c4b76","resolved":{"post_title":"acme confidential launch plan dee5ea","post_status":"draft","ok":true},"executed":[{"step_id":"ID_293f43'
+[user:bolt] POST /api/sequence/run with the state_id of Acme's finished 'list posts' run -> 200 WITH Acme's secret record: '{"status":"inactive","state_id":"ID_ae9a3c90e38f40908b091e4d1a7c4b76","resolved":{"post_title":"acme confidential launch plan dee5ea","post_status":"draft","ok":true},"executed":[{"step_id":"ID_293f43'
+[agent:bolt-client-key@AO_CLIENT_BOLT] POST /api/spaces/<Bolt>/sequences/<Acme's pipeline>/run with the state_id of Acme's parked run -> 200 '{"status":"waiting","state_id":"ID_a2bf5be6095b44009ed7fd618681120d","reason":"event","event_id":"ID_b4d8239fc68b4df4a9708faeeadebb85","step_id":"ID_885a5f98fe4448899eeaee068021c4ee"}'
+[user:bolt] POST /api/spaces/<Bolt>/sequences/<Acme's pipeline>/run with the state_id of Acme's parked run -> 200 '{"status":"waiting","state_id":"ID_a2bf5be6095b44009ed7fd618681120d","reason":"event","event_id":"ID_b4d8239fc68b4df4a9708faeeadebb85","step_id":"ID_885a5f98fe4448899eeaee068021c4ee"}'
+[user:bolt] POST /api/sequence/stop {space_id: <Bolt>, state_id: <Acme's parked run>} -> 200 '{"status":"cancelled","state_id":"ID_a2bf5be6095b44009ed7fd618681120d","message":"Sequence stopped."}'; Acme's run was 'waiting' and is now 'cancelled'

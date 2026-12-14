@@ -1,0 +1,15 @@
+gd.confirm.while-typo: FAIL
+create_sequence accepted the loop; the run answered HTTP 500 and the workbench's compose call HTTP 500: {"error":"for/while tests 'hp_left', which is not a parameter of this sequence or a RETURN alias projected by any of its steps."}
+
+Scenario gd.confirm.while-typo (qa-harness/scenarios/game-designer/g05_confirm.py)
+Re-run: qa-harness/run.sh --only 'gd.confirm.while-typo'
+Steps taken:
+1. use the quest world g930829_* in QUEST_WORLD (authored by _quest.py)
+2. [admin] POST /api/spaces/QUEST_WORLD/sequences/ID_7166a99c0e864f1286ec755620b5da34/run body={"params": {"hero": "Typo-T204444Z-8cfb-55876"}} -> 200 in 39 ms
+3. [admin] POST /api/spaces/QUEST_WORLD/sequences/ID_f28826ef7cdd48b98e7bd1021ee6f445/run body={"params": {"hero": "Typo-T204444Z-8cfb-55876", "go": "yes"}} -> 500 in 10 ms response={"error":"for/while tests 'hp_left', which is not a parameter of this sequence or a RETURN alias projected by any of its steps."}
+4. [admin] POST /api/sequence/compose body={"space_id": "QUEST_WORLD", "query_id": "ID_f28826ef7cdd48b98e7bd1021ee6f445"} -> 500 in 11 ms response={"error":"for/while tests 'hp_left', which is not a parameter of this sequence or a RETURN alias projected by any of its steps."}
+5. the workbench's own call for the same sequence, POST /api/sequence/compose, answers 500; the workbench then leaves Run disabled and shows no message (see gd.journey.loop-needs-cycle-message)
+
+--- detail ---
+run: {"error":"for/while tests 'hp_left', which is not a parameter of this sequence or a RETURN alias projected by any of its steps."}
+compose: {"error":"for/while tests 'hp_left', which is not a parameter of this sequence or a RETURN alias projected by any of its steps."}

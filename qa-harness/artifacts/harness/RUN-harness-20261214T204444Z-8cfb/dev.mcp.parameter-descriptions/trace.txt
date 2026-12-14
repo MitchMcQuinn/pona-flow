@@ -1,0 +1,38 @@
+dev.mcp.parameter-descriptions: FAIL
+the agent sees these input descriptions: {'sku': '(pauses for input)', 'name': '(optional)', 'unit_cost': '(optional)'}
+
+Scenario dev.mcp.parameter-descriptions (qa-harness/scenarios/ai-developer/d03_mcp_adversarial.py)
+Re-run: qa-harness/run.sh --only 'dev.mcp.parameter-descriptions'
+Steps taken:
+1. use the bill-of-materials types and tools d63f9d4_* in QA_DEV (authored by build_bom() in qa-harness/scenarios/ai-developer/_dev_bom.py)
+2. [authoring-mcp] get_operation({"operation_id": "ID_d8bb9faaa7c441b9a5f4d59394687430", "space_id": "QA_DEV"}) -> ok
+3. [admin] POST /api/spaces/QA_DEV/agent-keys body={"name": "descriptions"} -> 200 in 9 ms
+4. [agent:descriptions@QA_DEV] POST /api/spaces/QA_DEV/mcp/ body={"jsonrpc": "2.0", "method": "tools/list", "params": {}, "id": 1} -> 200 in 281 ms
+
+--- detail ---
+{
+  "name": "ID_6467e0d9e5d849b9a0ca9b148e3a5350",
+  "title": "d63f9d4_add_part",
+  "description": "Create one part in the bill of materials. Returns the new part with its id. (group: Bill of materials) Returns the final result, a 'pending' payload when paused for operator input (parameters plus a state_id to resume with), or a 'waiting' payload when the run is parked on a timer, until, event, or loop delay and will resume without new parameters.",
+  "inputSchema": {
+    "type": "object",
+    "properties": {
+      "sku": {
+        "type": "string",
+        "description": "(pauses for input)"
+      },
+      "name": {
+        "type": "string",
+        "description": "(optional)"
+      },
+      "unit_cost": {
+        "type": "number",
+        "description": "(optional)"
+      },
+      "state_id": {
+        "type": "string",
+        "description": "Resume token from a prior pending (operator input) result. Omit on the first call; pass it back (with the requested parameters) to continue a paused run."
+      }
+    }
+  }
+}

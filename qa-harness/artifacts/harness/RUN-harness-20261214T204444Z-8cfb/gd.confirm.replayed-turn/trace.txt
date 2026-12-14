@@ -1,0 +1,14 @@
+gd.confirm.replayed-turn: FAIL
+the repeated request answered 'inactive' after 5 more passes (20 steps): the hero now has 10 turns, hp 75 -> 25, gold 40 -> 70. A retry plays the turns twice, with new dice
+
+Scenario gd.confirm.replayed-turn (qa-harness/scenarios/game-designer/g05_confirm.py)
+Re-run: qa-harness/run.sh --only 'gd.confirm.replayed-turn'
+Steps taken:
+1. use the quest world g930829_* in QUEST_WORLD (authored by _quest.py)
+2. [admin] POST /api/spaces/QUEST_WORLD/sequences/ID_7166a99c0e864f1286ec755620b5da34/run body={"params": {"hero": "Replay-T204444Z-8cfb-55535"}} -> 200 in 42 ms
+3. [admin] POST /api/spaces/QUEST_WORLD/sequences/ID_a273b5faf36e44b6a69e7510da9db386/run body={"params": {"hero": "Replay-T204444Z-8cfb-55535"}} -> 200 in 168 ms
+4. [admin] POST /api/spaces/QUEST_WORLD/sequences/ID_a273b5faf36e44b6a69e7510da9db386/run body={"params": {"hero": "Replay-T204444Z-8cfb-55535"}, "state_id": "ID_21c12b9c12a141fa9a189a1d7a41890a"} -> 200 in 108 ms
+
+--- detail ---
+first: state_id ID_21c12b9c12a141fa9a189a1d7a41890a, resolved {'hero': 'Replay-T204444Z-8cfb-55535', 'ok': True, 'g930829_ambushed': True, 'd100': 23, 'hp': 75, 'gold': 40, 'turns': 5}
+again: state_id ID_21c12b9c12a141fa9a189a1d7a41890a, resolved {'hero': 'Replay-T204444Z-8cfb-55535', 'ok': True, 'g930829_ambushed': False, 'd100': 99, 'hp': 25, 'gold': 70, 'turns': 10}

@@ -1,0 +1,19 @@
+gd.guard.instance-freeze: FAIL
+/healthz did not answer within 2.5 s, twice, while the loop ran (ReadTimeout); the list of runs in flight did not show the loop (ReadTimeout); the stop request got no answer (ReadTimeout) and the loop ran all 3000 passes, 12.2 s; a loop was saved with max_iterations 100000000: at the measured 246 passes/s that is 4.7 days in which nothing else is served, and no run timeout exists
+
+Scenario gd.guard.instance-freeze (qa-harness/scenarios/game-designer/g03_guard.py)
+Re-run: qa-harness/run.sh --only 'gd.guard.instance-freeze'
+Steps taken:
+1. use the quest world g930829_* in QUEST_WORLD (authored by _quest.py)
+2. [admin] POST /api/spaces/QUEST_WORLD/sequences/ID_7166a99c0e864f1286ec755620b5da34/run body={"params": {"hero": "Freeze-T204444Z-8cfb-21718"}} -> 200 in 40 ms
+3. [authoring-mcp] describe_sequence({"space_id": "QUEST_WORLD", "sequence_id": "ID_7b380e44a2484cfb894439772e64a86c"}) -> ok
+4. describe_sequence 'g930829 forever huge': loop_config.max_iterations = 100000000 (saved, never run)
+5. thread A: POST .../sequences/<forever freeze>/run with go = 'yes' (for_while, max_iterations 3000)
+6. thread B, 1.0 s after the loop started: GET /healthz (2.5 s timeout) -> ReadTimeout after 2.50 s
+7. thread B, 3.5 s after the loop started: GET /healthz (2.5 s timeout) -> ReadTimeout after 2.51 s
+8. thread B, 6.0 s after the loop started: GET /api/sequence/in-flight (2.5 s timeout) -> ReadTimeout after 2.50 s
+9. thread B, 8.5 s after the loop started: POST /api/sequence/stop for the sequence (2.5 s timeout) -> ReadTimeout after 2.50 s
+10. thread A's answer: HTTP 200, status 'error', 3000 passes, after 12.2 s, 715 kB
+
+--- detail ---
+

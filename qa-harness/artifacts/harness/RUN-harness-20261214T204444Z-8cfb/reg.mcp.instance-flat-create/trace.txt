@@ -1,0 +1,20 @@
+reg.mcp.instance-flat-create: FAIL
+create_operation was rejected: {
+  "ok": false,
+  "error": "INSTANCE node requires a key property value for create."
+}
+
+Scenario reg.mcp.instance-flat-create (qa-harness/scenarios/regressions/r02_mcp.py)
+Re-run: qa-harness/run.sh --only 'reg.mcp.instance-flat-create'
+Steps taken:
+1. [authoring-mcp] create_operation({"space_id": "QA_SMOKE", "name": "qd0a4f2_note schema", "operation": "create", "node_label": "SCHEMA", "attributive_label": "qd0a4f2_note", "schema_properties": [{"key": "title", "value_type": "string", "is_required": true, "is_label": true}], "execute": true, "add_as_sequence": false}) -> ok
+2. [authoring-mcp] create_operation({"space_id": "QA_SMOKE", "name": "qd0a4f2_add note", "operation": "create", "node_label": "INSTANCE", "attributive_label": "qd0a4f2_note", "instance_properties": [{"key": "title", "value": "$title"}], "parameters": [{"name": "title", "is_required": true}], "add_as_sequence": true}) -> ERROR {
+  "ok": false,
+  "error": "INSTANCE node requires a key property value for create."
+}
+
+--- detail ---
+{
+  "ok": false,
+  "error": "INSTANCE node requires a key property value for create."
+}

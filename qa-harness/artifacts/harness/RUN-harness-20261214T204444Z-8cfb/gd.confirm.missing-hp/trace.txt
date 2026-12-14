@@ -1,0 +1,16 @@
+gd.confirm.missing-hp: FAIL
+with no hp the run finished 'inactive' with g930829_alive = False: the hero is declared dead and nothing asks for the missing value; with hp 'abc' the run finished 'inactive' with g930829_alive = True
+
+Scenario gd.confirm.missing-hp (qa-harness/scenarios/game-designer/g05_confirm.py)
+Re-run: qa-harness/run.sh --only 'gd.confirm.missing-hp'
+Steps taken:
+1. use the quest world g930829_* in QUEST_WORLD (authored by _quest.py)
+2. [admin] POST /api/spaces/QUEST_WORLD/sequences/ID_34776080f11b4f009c5407a8dd85d257/run body={"params": {"hp": 50}} -> 200 in 27 ms
+3. [admin] POST /api/spaces/QUEST_WORLD/sequences/ID_34776080f11b4f009c5407a8dd85d257/run body={"params": {}} -> 200 in 25 ms
+4. [admin] POST /api/spaces/QUEST_WORLD/sequences/ID_34776080f11b4f009c5407a8dd85d257/run body={"params": {"hp": "abc"}} -> 200 in 34 ms
+5. status and g930829_alive per run: {'hp 50': ('inactive', True), 'no hp': ('inactive', False), "hp 'abc'": ('inactive', True)}
+
+--- detail ---
+hp 50: {'status': 'inactive', 'state_id': 'ID_7dca8c0fad7b458fa9be9088ef54f29e', 'resolved': {'hp': 50, 'ok': True, 'g930829_alive': True, 'trail': 'checked.'}, 'executed': [{'step_id': 'ID_cdb22e7d4916414d889d5e42fe6a4d4d', 'query_id': '', 'endpoint': '', 'kind': 'operation'}], 'final_result': {'kind': 'response', 'ok': True, 'response': ''}}
+no hp: {'status': 'inactive', 'state_id': 'ID_5d1dc2d169144e69827eb21b3882e44e', 'resolved': {'ok': True, 'g930829_alive': False, 'trail': 'checked.'}, 'executed': [{'step_id': 'ID_cdb22e7d4916414d889d5e42fe6a4d4d', 'query_id': '', 'endpoint': '', 'kind': 'operation'}], 'final_result': {'kind': 'response', 'ok': True, 'response': ''}}
+hp 'abc': {'status': 'inactive', 'state_id': 'ID_b55f42f53c914464b042b0d3b459d596', 'resolved': {'hp': 'abc', 'ok': True, 'g930829_alive': True, 'trail': 'checked.'}, 'executed': [{'step_id': 'ID_cdb22e7d4916414d889d5e42fe6a4d4d', 'query_id': '', 'endpoint': '', 'kind': 'operation'}], 'final_result': {'kind': 'response', 'ok': True, 'response': ''}}

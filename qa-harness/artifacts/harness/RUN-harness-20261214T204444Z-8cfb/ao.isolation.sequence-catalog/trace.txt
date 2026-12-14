@@ -1,0 +1,21 @@
+ao.isolation.sequence-catalog: FAIL
+5 leak(s): Bolt sees Acme's sequences. [key:bolt] GET /api/spaces/AO_CLIENT_BOLT/sequences lists 6 of Acme's sequences, e.g. ['a62c113 approval pipeline', 'a62c113 join conditional arms', 'a62c113 join event arm', 'a62c113 join slow arm'] (26 listed in all) | [user:bolt] GET /api/spaces/AO_CLIENT_BOLT/sequences lists 6 of Acme's sequences | [key:bolt] MCP tools/list on AO_CLIENT_BOLT offers 6 of Acme's sequences as tools, e.g. ['a62c113 approval pipeline', 'a62c113 join conditional arms', 'a62c113 join event arm', 'a62c113 join slow arm'] | [user:bolt] GET /api/queries returns 9 of Acme's saved queries with their Cypher (of 40 for the whole instance), e.g. 'a62c113 approval pipeline': ["MATCH path = (:STEP { attributive_label: 'a
+
+Scenario ao.isolation.sequence-catalog (qa-harness/scenarios/agency-owner/a03_isolation.py)
+Re-run: qa-harness/run.sh --only 'ao.isolation.sequence-catalog'
+Steps taken:
+1. use the agency fixtures (two client spaces, one Member user each; see scenarios/agency-owner/_agency.py)
+2. [admin] POST /api/spaces/AO_CLIENT_BOLT/agent-keys body={"name": "bolt-client-key"} -> 200 in 6 ms
+3. [user:bolt] POST /api/auth/login body={"email": "bolt-client-dee5ea@agency-clients.test", "password": "<redacted>"} -> 200
+4. [agent:bolt-client-key@AO_CLIENT_BOLT] GET /api/spaces/AO_CLIENT_BOLT/sequences -> 200 in 197 ms
+5. [user:bolt] GET /api/spaces/AO_CLIENT_BOLT/sequences -> 200 in 196 ms
+6. [agent:bolt-client-key@AO_CLIENT_BOLT] POST /api/spaces/AO_CLIENT_BOLT/mcp/ body={"jsonrpc": "2.0", "method": "tools/list", "params": {}, "id": 1} -> 200 in 207 ms
+7. [user:bolt] GET /api/queries -> 200 in 3 ms
+8. [user:bolt] GET /api/queries/ID_8195571144604c8fa9782a2a96ee7433 -> 200 in 2 ms
+
+--- detail ---
+[key:bolt] GET /api/spaces/AO_CLIENT_BOLT/sequences lists 6 of Acme's sequences, e.g. ['a62c113 approval pipeline', 'a62c113 join conditional arms', 'a62c113 join event arm', 'a62c113 join slow arm'] (26 listed in all)
+[user:bolt] GET /api/spaces/AO_CLIENT_BOLT/sequences lists 6 of Acme's sequences
+[key:bolt] MCP tools/list on AO_CLIENT_BOLT offers 6 of Acme's sequences as tools, e.g. ['a62c113 approval pipeline', 'a62c113 join conditional arms', 'a62c113 join event arm', 'a62c113 join slow arm']
+[user:bolt] GET /api/queries returns 9 of Acme's saved queries with their Cypher (of 40 for the whole instance), e.g. 'a62c113 approval pipeline': ["MATCH path = (:STEP { attributive_label: 'a62c113_draft' })-[*]->(downstream) RETURN path"]
+[user:bolt] GET /api/queries/<Acme's 'list posts'> -> 200 '{"id":"ID_8195571144604c8fa9782a2a96ee7433","name":"a62c113_list posts","kind":"sequence","operation":"read","cypher":["MATCH (step:STEP { attributive_label: \'a'
