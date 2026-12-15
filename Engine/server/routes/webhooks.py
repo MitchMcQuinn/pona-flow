@@ -25,7 +25,14 @@ import sys
 from fastapi import APIRouter, Depends, Request
 from fastapi.exceptions import HTTPException
 
-from .. import auth, catalog, external_triggers, rbac, sequence_service
+from .. import (
+    auth,
+    catalog,
+    execution_workers,
+    external_triggers,
+    rbac,
+    sequence_service,
+)
 from ..auth import Principal
 from ..http_utils import DOMAIN_ERRORS, bad_request, domain_500, json_body
 
@@ -125,7 +132,8 @@ async def webhook_run_sequence(
         if stored_seq != seq_id:
             raise HTTPException(404, "state not found")
     try:
-        return sequence_service.run_sequence_once(
+        return await execution_workers.run(
+            sequence_service.run_sequence_once,
             sid,
             seq_id,
             params,
@@ -166,7 +174,9 @@ async def external_event_ingest(ingest_token: str, request: Request):
     try:
         if not external_triggers.matches(config_pkg, payload):
             return {"status": "ignored"}
-        result = external_triggers.dispatch_external_event(event, payload)
+        result = await execution_workers.run(
+            external_triggers.dispatch_external_event, event, payload
+        )
     except Exception as e:  # never surface internals; keep the provider happy
         sys.stderr.write(f"external-ingest dispatch error: {e}\n")
         raise HTTPException(500, "dispatch failed")

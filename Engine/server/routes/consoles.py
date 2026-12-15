@@ -9,7 +9,7 @@ from fastapi import APIRouter, Depends, Query, Request
 from fastapi.exceptions import HTTPException
 from fastapi.responses import StreamingResponse
 
-from .. import auth, catalog, console_hub, console_service
+from .. import auth, catalog, console_hub, console_service, execution_workers
 from ..auth import Principal
 from ..console_service import ConsoleRunError
 from ..http_utils import (
@@ -169,7 +169,8 @@ async def run_console_sequence(
     if body.get("params") is not None and not isinstance(body.get("params"), dict):
         raise bad_request("params must be an object")
     try:
-        return console_service.execute_console_sequence(
+        return await execution_workers.run(
+            console_service.execute_console_sequence,
             console,
             str(body.get("sequenceId") or body.get("sequence_id") or ""),
             str(body.get("viewId") or body.get("view_id") or ""),

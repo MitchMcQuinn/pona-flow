@@ -258,6 +258,38 @@ def embedding_reindex_seconds() -> int:
     return max(0, seconds)
 
 
+def _bounded_positive_env(name: str, default: int, maximum: int) -> int:
+    """Read a positive integer setting, falling back safely and enforcing a ceiling."""
+    raw = (os.environ.get(name) or "").strip()
+    try:
+        value = int(raw) if raw else default
+    except ValueError:
+        value = default
+    if value <= 0:
+        value = default
+    return min(value, maximum)
+
+
+def sequence_run_timeout_seconds() -> int:
+    """Maximum active execution time for one sequence run segment.
+
+    Waiting and pending runs are parked and consume no worker, so a resume starts a
+    fresh segment. The ceiling prevents an accidental deployment setting from
+    restoring the instance-wide denial of service this budget is intended to stop.
+    """
+    return _bounded_positive_env("PONA_FLOW_SEQUENCE_RUN_TIMEOUT_SECONDS", 30, 300)
+
+
+def sequence_executed_trace_limit() -> int:
+    """Maximum step entries retained in a run result (the total is still reported)."""
+    return _bounded_positive_env("PONA_FLOW_SEQUENCE_EXECUTED_TRACE_LIMIT", 200, 1000)
+
+
+def sequence_worker_count() -> int:
+    """Workers reserved for sequence execution, separate from request/health workers."""
+    return _bounded_positive_env("PONA_FLOW_SEQUENCE_WORKERS", 8, 32)
+
+
 def credential_backend() -> str:
     """Selected credential store backend (``passthrough`` | ``local`` | ``hosted``).
 

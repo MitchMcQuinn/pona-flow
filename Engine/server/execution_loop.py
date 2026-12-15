@@ -30,6 +30,11 @@ LOOP_TYPES = ("dag", "for", "for_while", "for_each")
 # Safety net for every looping run. A guard that never goes false would otherwise
 # spin forever against Neo4j; the run aborts with an error instead.
 DEFAULT_MAX_ITERATIONS = 1000
+# Author input may lower the per-sequence limit, but never raise it past this hard
+# ceiling. The active wall-clock budget in execution_run is the second, independent
+# guard; keeping both means a fast loop cannot allocate an enormous trace and a slow
+# loop cannot occupy a worker indefinitely.
+HARD_MAX_ITERATIONS = 10_000
 
 # Mirrors QUERY-package.schema.json ``returnItem.comparison_operator`` so a loop
 # condition offers the same vocabulary as a boolean RETURN projection.
@@ -116,6 +121,27 @@ def normalize_loop_config(raw: Any) -> dict[str, Any]:
     return out
 
 
+def iteration_limit_problem(raw: Any) -> str | None:
+    """Return a save-time iteration problem without needing a composed step graph."""
+    config = normalize_loop_config(raw)
+    if config.get("type") == "dag":
+        return None
+    maximum = int(config.get("max_iterations") or DEFAULT_MAX_ITERATIONS)
+    if maximum > HARD_MAX_ITERATIONS:
+        return (
+            f"A loop's maximum iterations cannot exceed {HARD_MAX_ITERATIONS}. "
+            "Lower max_iterations."
+        )
+    if config.get("type") == "for":
+        count = config.get("count")
+        if isinstance(count, int) and count > maximum:
+            return (
+                f"A for loop of {count} iterations exceeds this sequence's maximum of "
+                f"{maximum}. Lower the count or raise the maximum."
+            )
+    return None
+
+
 def _normalize_collect(raw: Any) -> list[dict[str, str]]:
     """Keep well-shaped collect rows; drop blanks. Unknown reduce is left for validate."""
     if not isinstance(raw, list):
@@ -155,16 +181,21 @@ def validate_loop_config(
         return []
 
     problems: list[str] = []
+    max_iterations = int(config.get("max_iterations") or DEFAULT_MAX_ITERATIONS)
+    limit_problem = iteration_limit_problem(config)
+    if limit_problem:
+        problems.append(limit_problem)
     if loop_type == "for":
         count = config.get("count")
-        max_iterations = int(config.get("max_iterations") or DEFAULT_MAX_ITERATIONS)
         if not isinstance(count, int) or count < 0:
             problems.append("A for loop needs a whole number of iterations.")
         elif count > max_iterations:
-            problems.append(
+            problem = (
                 f"A for loop of {count} iterations exceeds this sequence's maximum of "
                 f"{max_iterations}. Lower the count or raise the maximum."
             )
+            if problem not in problems:
+                problems.append(problem)
     elif loop_type == "for_while":
         condition = config.get("condition") or {}
         parameter = str(condition.get("parameter") or "").strip()
