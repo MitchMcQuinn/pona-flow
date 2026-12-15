@@ -156,7 +156,27 @@ and restarting is the whole procedure.
 
 ---
 
-## 6. Sequence endpoint-step safety (SSRF)
+## 6. Sequence execution safety
+
+Sequence execution runs in a worker thread so a long workflow cannot block health,
+status, or Stop requests on the FastAPI event loop. Sequence work has its own pool;
+`PONA_FLOW_SEQUENCE_WORKERS` sets its size (default 8, hard ceiling 32), so even a full
+pool cannot starve the request/default workers that serve those control requests.
+
+- `PONA_FLOW_SEQUENCE_RUN_TIMEOUT_SECONDS` is the active-processing budget for one run
+  segment (default 30 seconds, hard ceiling 300). Time parked for a wait or human input
+  does not count. A timeout stops at the next step boundary.
+- A sequence may set a lower loop iteration limit, but the engine refuses anything over
+  the hard limit of 10,000 passes.
+- `PONA_FLOW_SEQUENCE_EXECUTED_TRACE_LIMIT` bounds the step evidence returned and stored
+  with a run (default 200 entries, hard ceiling 1,000). `executed_count`,
+  `executed_truncated`, and `executed_omitted` preserve the exact total.
+
+Stop and timeout are **stop-at-boundary, not rollback**. A step that has already
+committed a Neo4j or SQLite write stays committed; no later step or loop pass starts.
+The result states this contract explicitly.
+
+### Endpoint-step safety (SSRF)
 
 Sequence "endpoint" steps make outbound HTTP calls. By default the server blocks
 private/loopback/link-local/reserved targets.

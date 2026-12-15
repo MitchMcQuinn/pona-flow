@@ -634,6 +634,121 @@ def update_state_result(state_id: str, result: dict[str, Any] | None) -> None:
         conn.commit()
 
 
+def claim_state_active(
+    state_id: str,
+    expected_status: str,
+    expected_progress: dict[str, Any] | None,
+    expected_run_start_date: str | None,
+    progress: dict[str, Any],
+    *,
+    run_start_date: str | None = None,
+) -> bool:
+    """Atomically claim one state for a single worker and register its progress."""
+    sid = (state_id or "").strip()
+    if not sid:
+        return False
+    expected_progress_json = (
+        json.dumps(expected_progress) if expected_progress is not None else None
+    )
+    with catalog_connection() as conn:
+        if run_start_date is not None:
+            cur = conn.execute(
+                "UPDATE state SET status = 'active', progress = ?, run_start_date = ? "
+                "WHERE id = ? AND status = ? AND progress IS ? AND run_start_date IS ?",
+                (
+                    json.dumps(progress),
+                    run_start_date,
+                    sid,
+                    expected_status,
+                    expected_progress_json,
+                    expected_run_start_date,
+                ),
+            )
+        else:
+            cur = conn.execute(
+                "UPDATE state SET status = 'active', progress = ? "
+                "WHERE id = ? AND status = ? AND progress IS ? AND run_start_date IS ?",
+                (
+                    json.dumps(progress),
+                    sid,
+                    expected_status,
+                    expected_progress_json,
+                    expected_run_start_date,
+                ),
+            )
+        conn.commit()
+        return cur.rowcount == 1
+
+
+def transition_active_state(
+    state_id: str, status: str, progress: dict[str, Any] | None
+) -> bool:
+    """Atomically park an active worker unless Stop won the lifecycle race."""
+    sid = (state_id or "").strip()
+    if not sid or status not in ("pending", "waiting"):
+        return False
+    with catalog_connection() as conn:
+        cur = conn.execute(
+            "UPDATE state SET status = ?, progress = ? "
+            "WHERE id = ? AND status = 'active'",
+            (
+                status,
+                json.dumps(progress) if progress is not None else None,
+                sid,
+            ),
+        )
+        conn.commit()
+        return cur.rowcount == 1
+
+
+def finish_state_result(
+    state_id: str, payload: dict[str, Any], *, clear_progress: bool = True
+) -> dict[str, Any]:
+    """Atomically finish a worker without overwriting a concurrent Stop.
+
+    The transaction orders completion and cancellation. If Stop changed the row to
+    ``cancelled`` first, a normal/error completion returns the stored cancellation
+    payload unchanged. A cooperative cancellation from the worker may enrich it with
+    exact bounded evidence.
+    """
+    sid = (state_id or "").strip()
+    if not sid:
+        return payload
+    requested = str(payload.get("status") or "inactive")
+    stored_status = "cancelled" if requested == "cancelled" else "inactive"
+    with catalog_connection() as conn:
+        conn.execute("BEGIN IMMEDIATE")
+        row = conn.execute(
+            "SELECT status, result FROM state WHERE id = ?", (sid,)
+        ).fetchone()
+        if row is None:
+            conn.rollback()
+            return payload
+        if str(row[0] or "") == "cancelled" and requested != "cancelled":
+            try:
+                existing = json.loads(row[1] or "{}")
+            except json.JSONDecodeError:
+                existing = {}
+            conn.commit()
+            return existing if isinstance(existing, dict) and existing else {
+                "status": "cancelled",
+                "state_id": sid,
+                "message": "Sequence stopped.",
+            }
+        if clear_progress:
+            conn.execute(
+                "UPDATE state SET result = ?, progress = NULL, status = ? WHERE id = ?",
+                (json.dumps(payload), stored_status, sid),
+            )
+        else:
+            conn.execute(
+                "UPDATE state SET result = ?, status = ? WHERE id = ?",
+                (json.dumps(payload), stored_status, sid),
+            )
+        conn.commit()
+    return payload
+
+
 def state_cancel_requested(state_id: str) -> bool:
     """True when Stop was requested on an in-flight run."""
     row = fetch_state_package(state_id)
@@ -648,28 +763,73 @@ def state_cancel_requested(state_id: str) -> bool:
 def request_state_cancel(state_id: str) -> dict[str, Any]:
     """Stop an in-flight run.
 
-    Parked runs (waiting, pending) and active runs are marked cancelled immediately.
-    A live runner also notices the cancelled status between steps. Marking an active
-    run here is what stops a run whose worker already died inside a step.
+    Parked runs have no worker and can be marked cancelled immediately. Active runs
+    are also marked cancelled so a dead worker cannot leave an immortal in-flight row,
+    but their progress is preserved with ``cancel_requested``. A live worker observes
+    that marker at the next step boundary and replaces the provisional result with its
+    exact bounded trace. Cancellation never claims to roll back a completed step.
     """
-    row = fetch_state_package(state_id)
-    if not row:
+    sid = (state_id or "").strip()
+    if not sid:
         return {"status": "error", "message": "state not found", "state_id": state_id}
-    status = str(row.get("status") or "")
-    sid = str(row.get("id") or state_id)
-    if status in ("waiting", "pending", "active"):
-        payload = {
-            "status": "cancelled",
-            "state_id": sid,
-            "message": "Sequence stopped.",
-        }
-        update_state_result(sid, payload)
-        update_state_progress(sid, None)
-        update_state_status(sid, "cancelled")
-        return payload
-    if status == "cancelled":
-        return {"status": "cancelled", "state_id": sid, "message": "Sequence stopped."}
-    return {"status": status or "inactive", "state_id": sid}
+    with catalog_connection() as conn:
+        conn.execute("BEGIN IMMEDIATE")
+        row = conn.execute(
+            "SELECT id, status, progress, result FROM state WHERE id = ?", (sid,)
+        ).fetchone()
+        if row is None:
+            conn.rollback()
+            return {"status": "error", "message": "state not found", "state_id": sid}
+        status = str(row[1] or "")
+        try:
+            progress = json.loads(row[2] or "{}")
+        except json.JSONDecodeError:
+            progress = {}
+        progress = dict(progress) if isinstance(progress, dict) else {}
+        if status == "active":
+            progress["cancel_requested"] = True
+            payload = {
+                "status": "cancelled",
+                "state_id": sid,
+                "message": (
+                    "Stop requested. A currently running step may finish; no later step "
+                    "will start, and completed writes are kept."
+                ),
+                "cancellation_semantics": "stop_at_step_boundary",
+            }
+            conn.execute(
+                "UPDATE state SET progress = ?, result = ?, status = 'cancelled' "
+                "WHERE id = ? AND status = 'active'",
+                (json.dumps(progress), json.dumps(payload), sid),
+            )
+            conn.commit()
+            return payload
+        if status in ("waiting", "pending"):
+            payload = {
+                "status": "cancelled",
+                "state_id": sid,
+                "message": "Sequence stopped.",
+            }
+            conn.execute(
+                "UPDATE state SET progress = NULL, result = ?, status = 'cancelled' "
+                "WHERE id = ? AND status IN ('waiting', 'pending')",
+                (json.dumps(payload), sid),
+            )
+            conn.commit()
+            return payload
+        if status == "cancelled":
+            try:
+                existing = json.loads(row[3] or "{}")
+            except json.JSONDecodeError:
+                existing = {}
+            conn.commit()
+            return existing if isinstance(existing, dict) and existing else {
+                "status": "cancelled",
+                "state_id": sid,
+                "message": "Sequence stopped.",
+            }
+        conn.commit()
+        return {"status": status or "inactive", "state_id": sid}
 
 
 def _decode_state_row(row: Any) -> dict[str, Any]:

@@ -43,6 +43,7 @@ import os
 import re
 import socket
 import sys
+import time
 import urllib.error
 import urllib.request
 from datetime import datetime, timezone
@@ -1120,6 +1121,10 @@ def _progress_snapshot(
         "queue": queue,
         "resolved": resolved,
         "visited": list(visited),
+        # Lifecycle generation used by catalog.claim_state_active to prevent an
+        # inactive/waiting -> active -> inactive/waiting ABA from admitting a
+        # second worker that read an older row.
+        "_claim_token": config.generate_entity_id(),
     }
     if loop_state is not None:
         snapshot["loop"] = loop_state
@@ -1141,18 +1146,26 @@ def _finish_run(
     resolved = payload.get("resolved")
     if isinstance(resolved, dict):
         _sync_audit_parameter_map(audit_id, resolved)
-    status = str(payload.get("status") or "inactive")
     try:
-        catalog.update_state_result(state_id, payload)
-        if status in ("inactive", "cancelled", "error"):
-            catalog.update_state_progress(state_id, None)
-            catalog.update_state_status(
-                state_id, "cancelled" if status == "cancelled" else "inactive"
-            )
-            catalog.purge_finished_state_packages(exclude_id=state_id)
+        payload = catalog.finish_state_result(state_id, payload)
+        catalog.purge_finished_state_packages(exclude_id=state_id)
     except Exception as persist_err:
         sys.stderr.write(f"state-finish error: {persist_err}\n")
     return payload
+
+
+def _execution_evidence(
+    executed: list[dict[str, Any]], executed_count: int
+) -> dict[str, Any]:
+    """Bound the persisted/returned trace while preserving an exact total."""
+    out: dict[str, Any] = {
+        "executed": executed,
+        "executed_count": executed_count,
+    }
+    if executed_count > len(executed):
+        out["executed_truncated"] = True
+        out["executed_omitted"] = executed_count - len(executed)
+    return out
 
 
 def _park_waiting(
@@ -1166,20 +1179,26 @@ def _park_waiting(
     join_arrivals: dict[str, list[str]] | None = None,
     audit_id: str | None = None,
 ) -> dict[str, Any]:
-    catalog.update_state_progress(
-        state_id,
-        _progress_snapshot(
-            queue,
-            resolved,
-            visited,
-            loop_progress,
-            wait_state,
-            join_arrivals,
-            audit_id=audit_id,
-        ),
+    snapshot = _progress_snapshot(
+        queue,
+        resolved,
+        visited,
+        loop_progress,
+        wait_state,
+        join_arrivals,
+        audit_id=audit_id,
     )
+    if not catalog.transition_active_state(state_id, "waiting", snapshot):
+        stored = catalog.fetch_state_package(state_id) or {}
+        result = stored.get("result")
+        if isinstance(result, dict):
+            return result
+        return {
+            "status": str(stored.get("status") or "cancelled"),
+            "state_id": state_id,
+            "message": "Sequence stopped before it could wait.",
+        }
     _sync_audit_parameter_map(audit_id, resolved)
-    catalog.update_state_status(state_id, "waiting")
     try:
         from . import scheduler
 
@@ -1242,6 +1261,12 @@ def run_execution(
             "state_id": state_id,
             "message": "Sequence stopped.",
         }
+    if str(row.get("status") or "") == "active":
+        return {
+            "status": "active",
+            "state_id": state_id,
+            "message": "This sequence run is already being handled.",
+        }
 
     package = row.get("package") or {}
     steps_list = package.get("steps") or []
@@ -1260,6 +1285,22 @@ def run_execution(
     loop_tail = str(((loop or {}).get("back_edge") or {}).get("from") or "")
     loop_body = {str(sid) for sid in (loop or {}).get("body") or []}
     max_iterations = int((loop or {}).get("max_iterations") or 0)
+    if loop and max_iterations > execution_loop.HARD_MAX_ITERATIONS:
+        return _finish_run(
+            state_id,
+            {
+                "status": "error",
+                "state_id": state_id,
+                "message": (
+                    f"This sequence requests {max_iterations} loop iterations; the "
+                    f"hard maximum is {execution_loop.HARD_MAX_ITERATIONS}. "
+                    "Lower max_iterations and save the sequence again."
+                ),
+                "reason": "loop_iteration_limit",
+                "resolved": {},
+                **_execution_evidence([], 0),
+            },
+        )
 
     progress = row.get("progress") or {}
     resolved: dict[str, Any] = dict(progress.get("resolved") or {})
@@ -1284,11 +1325,31 @@ def run_execution(
             state_id, wait_state, step_id=str((stored_queue or [None])[0] or "") or None
         )
 
+    starting_status = str(row.get("status") or "inactive")
     if stored_queue is None:
         queue: list[str] = [str(steps_list[0]["id"])] if steps_list else []
-        catalog.update_state_status(
-            state_id, "active", run_start_date=_now_iso(), set_run_start=True
+        initial_progress = _progress_snapshot(
+            queue,
+            resolved,
+            visited,
+            loop_state if loop else None,
+            wait_state,
+            join_arrivals,
         )
+        if not catalog.claim_state_active(
+            state_id,
+            starting_status,
+            row.get("progress") if isinstance(row.get("progress"), dict) else None,
+            str(row.get("run_start_date") or "") or None,
+            initial_progress,
+            run_start_date=_now_iso(),
+        ):
+            current = catalog.fetch_state_package(state_id) or {}
+            return {
+                "status": str(current.get("status") or "active"),
+                "state_id": state_id,
+                "message": "This sequence run is already being handled.",
+            }
         # Audit only on a fresh run (no stored queue yet); resumes of a pending run
         # re-enter with a stored queue and must not double-log.
         sequence_query_id = str(package.get("sequence_query_id") or "").strip()
@@ -1306,9 +1367,34 @@ def run_execution(
             sys.stderr.write(f"audit-log error: {audit_err}\n")
     else:
         queue = [str(q) for q in stored_queue]
-        catalog.update_state_status(state_id, "active")
+        if not catalog.claim_state_active(
+            state_id,
+            starting_status,
+            row.get("progress") if isinstance(row.get("progress"), dict) else None,
+            str(row.get("run_start_date") or "") or None,
+            _progress_snapshot(
+                queue,
+                resolved,
+                visited,
+                loop_state if loop else None,
+                wait_state,
+                join_arrivals,
+                audit_id=audit_id,
+            ),
+        ):
+            current = catalog.fetch_state_package(state_id) or {}
+            result = current.get("result")
+            return result if isinstance(result, dict) else {
+                "status": str(current.get("status") or "active"),
+                "state_id": state_id,
+                "message": "This sequence run is already being handled.",
+            }
 
     executed: list[dict[str, Any]] = []
+    executed_count = 0
+    executed_limit = config.sequence_executed_trace_limit()
+    active_budget = config.sequence_run_timeout_seconds()
+    active_deadline = time.monotonic() + active_budget
     final_step: dict[str, Any] | None = None
     final_response: dict[str, Any] | None = None
     retry_attempt_by_step: dict[str, int] = {}
@@ -1322,9 +1408,31 @@ def run_execution(
                 {
                     "status": "cancelled",
                     "state_id": state_id,
-                    "message": "Sequence stopped.",
+                    "message": (
+                        "Sequence stopped at a step boundary. Writes committed by "
+                        "completed steps were kept."
+                    ),
+                    "cancellation_semantics": "stop_at_step_boundary",
                     "resolved": resolved,
-                    "executed": executed,
+                    **_execution_evidence(executed, executed_count),
+                },
+                audit_id=audit_id,
+            )
+        if time.monotonic() >= active_deadline:
+            return _finish_run(
+                state_id,
+                {
+                    "status": "error",
+                    "state_id": state_id,
+                    "message": (
+                        f"Sequence exceeded its {active_budget}-second active execution "
+                        "budget and stopped at a step boundary. Writes committed by "
+                        "completed steps were kept."
+                    ),
+                    "reason": "execution_time_limit",
+                    "cancellation_semantics": "stop_at_step_boundary",
+                    "resolved": resolved,
+                    **_execution_evidence(executed, executed_count),
                 },
                 audit_id=audit_id,
             )
@@ -1390,20 +1498,24 @@ def run_execution(
             step, resolved, response_param_names, step_defaults, interactive
         )
         if unresolved:
-            catalog.update_state_progress(
-                state_id,
-                _progress_snapshot(
-                    queue,
-                    resolved,
-                    visited,
-                    loop_progress,
-                    wait_state,
-                    join_arrivals,
-                    audit_id=audit_id,
-                ),
+            snapshot = _progress_snapshot(
+                queue,
+                resolved,
+                visited,
+                loop_progress,
+                wait_state,
+                join_arrivals,
+                audit_id=audit_id,
             )
+            if not catalog.transition_active_state(state_id, "pending", snapshot):
+                stored = catalog.fetch_state_package(state_id) or {}
+                result = stored.get("result")
+                return result if isinstance(result, dict) else {
+                    "status": "cancelled",
+                    "state_id": state_id,
+                    "message": "Sequence stopped before it could request input.",
+                }
             _sync_audit_parameter_map(audit_id, resolved)
-            catalog.update_state_status(state_id, "pending")
             return {
                 "status": "pending",
                 "state_id": state_id,
@@ -1428,7 +1540,7 @@ def run_execution(
                         "state_id": state_id,
                         "message": str(e),
                         "resolved": resolved,
-                        "executed": executed,
+                        **_execution_evidence(executed, executed_count),
                     },
                     audit_id=audit_id,
                 )
@@ -1483,7 +1595,7 @@ def run_execution(
                         "state_id": state_id,
                         "message": str(e),
                         "resolved": resolved,
-                        "executed": executed,
+                        **_execution_evidence(executed, executed_count),
                     },
                     audit_id=audit_id,
                 )
@@ -1497,17 +1609,18 @@ def run_execution(
         except Exception as err:
             # Report the failure and leave the run inactive, but keep the progress
             # written before this step. Wiping it would mint a second id on retry.
-            catalog.update_state_status(state_id, "inactive")
             _sync_audit_parameter_map(audit_id, resolved)
             payload = {
                 "status": "error",
                 "state_id": state_id,
                 "message": str(err),
                 "resolved": resolved,
-                "executed": executed,
+                **_execution_evidence(executed, executed_count),
             }
             try:
-                catalog.update_state_result(state_id, payload)
+                payload = catalog.finish_state_result(
+                    state_id, payload, clear_progress=False
+                )
             except Exception as persist_err:
                 sys.stderr.write(f"state-finish error: {persist_err}\n")
             return payload
@@ -1534,7 +1647,7 @@ def run_execution(
                         "state_id": state_id,
                         "message": str(e),
                         "resolved": resolved,
-                        "executed": executed,
+                        **_execution_evidence(executed, executed_count),
                     },
                     audit_id=audit_id,
                 )
@@ -1584,7 +1697,48 @@ def run_execution(
             # A body step appears once per pass; stamp the pass so a repeated entry
             # in the trace is readable.
             executed_entry["iteration"] = int(loop_state.get("iteration") or 0)
+        executed_count += 1
+        if len(executed) >= executed_limit:
+            # Keep the most recent bounded window: it includes the final iteration
+            # and failure boundary, which are more useful than only the first passes.
+            del executed[0]
         executed.append(executed_entry)
+        # A step may itself block (Neo4j / HTTP). Re-check both guards immediately
+        # after it returns, including when it was the final step in the sequence.
+        if catalog.state_cancel_requested(state_id):
+            return _finish_run(
+                state_id,
+                {
+                    "status": "cancelled",
+                    "state_id": state_id,
+                    "message": (
+                        "Sequence stopped at a step boundary. Writes committed by "
+                        "completed steps were kept."
+                    ),
+                    "cancellation_semantics": "stop_at_step_boundary",
+                    "resolved": resolved,
+                    **_execution_evidence(executed, executed_count),
+                },
+                audit_id=audit_id,
+            )
+        if time.monotonic() >= active_deadline:
+            return _finish_run(
+                state_id,
+                {
+                    "status": "error",
+                    "state_id": state_id,
+                    "message": (
+                        f"Sequence exceeded its {active_budget}-second active execution "
+                        "budget and stopped at a step boundary. Writes committed by "
+                        "completed steps were kept."
+                    ),
+                    "reason": "execution_time_limit",
+                    "cancellation_semantics": "stop_at_step_boundary",
+                    "resolved": resolved,
+                    **_execution_evidence(executed, executed_count),
+                },
+                audit_id=audit_id,
+            )
         if loop:
             _capture_loop_items(
                 loop,
@@ -1623,7 +1777,7 @@ def run_execution(
                                 "raise the sequence's maximum iterations."
                             ),
                             "resolved": resolved,
-                            "executed": executed,
+                            **_execution_evidence(executed, executed_count),
                         },
                         audit_id=audit_id,
                     )
@@ -1674,7 +1828,7 @@ def run_execution(
             "status": "inactive",
             "state_id": state_id,
             "resolved": resolved,
-            "executed": executed,
+            **_execution_evidence(executed, executed_count),
             "final_result": final_result,
         },
         audit_id=audit_id,

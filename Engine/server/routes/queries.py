@@ -7,7 +7,15 @@ import json
 from fastapi import APIRouter, Depends, Request
 from fastapi.exceptions import HTTPException
 
-from .. import auth, catalog, config, operation_delete, schema_workflow, spaces
+from .. import (
+    auth,
+    catalog,
+    config,
+    execution_loop,
+    operation_delete,
+    schema_workflow,
+    spaces,
+)
 from ..auth import Principal
 from ..http_utils import (
     bad_request,
@@ -52,6 +60,9 @@ async def queries_upsert(
     # Sequence loop policy (see queries.loop_config). Unlike builder_config this is read by
     # the executor's composer, so it is stored as its own column rather than a snapshot field.
     loop_config_raw = body.get("loop_config")
+    loop_problem = execution_loop.iteration_limit_problem(loop_config_raw)
+    if loop_problem:
+        raise bad_request(loop_problem)
     loop_config_json = (
         json.dumps(loop_config_raw) if loop_config_raw is not None else None
     )

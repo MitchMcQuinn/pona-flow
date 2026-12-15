@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import asyncio
 import sqlite3
 import sys
 
@@ -14,6 +15,7 @@ from .. import (
     cypher_utils,
     embeddings,
     execution,
+    execution_workers,
     execution_wait,
     packages,
     scheduler,
@@ -214,7 +216,8 @@ async def sequence_run(
         if seq_id:
             auth.require_sequence_run(principal, space_id, seq_id)
     try:
-        return execution.run_execution(
+        return await execution_workers.run(
+            execution.run_execution,
             space_id, state_id, params, principal_id=principal.user_id
         )
     except PermissionError as e:
@@ -295,7 +298,12 @@ async def sequence_stop(
     elif sequence_id and not principal.is_superadmin:
         auth.require_sequence_run(principal, space_id, sequence_id)
     try:
-        return execution.stop_execution(space_id, state_id or None, sequence_id or None)
+        return await asyncio.to_thread(
+            execution.stop_execution,
+            space_id,
+            state_id or None,
+            sequence_id or None,
+        )
     except PermissionError as e:
         raise HTTPException(403, str(e))
     except Exception as e:

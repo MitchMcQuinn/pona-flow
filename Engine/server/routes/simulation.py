@@ -11,7 +11,7 @@ from fastapi import APIRouter, Depends, Request
 from fastapi.exceptions import HTTPException
 from fastapi.responses import JSONResponse
 
-from .. import auth, catalog, simulation
+from .. import auth, catalog, execution_workers, simulation
 from ..auth import Principal
 from ..http_utils import domain_500, json_body, value_400_domain_500
 
@@ -125,13 +125,14 @@ def delete_session(
 
 
 @router.post("/api/events/{event_id}/sessions/{session_id}/tic")
-def advance_session(
+async def advance_session(
     event_id: str,
     session_id: str,
     principal: Principal = Depends(auth.current_principal_or_agent),
 ):
     event = _event_for_principal(event_id, principal)
-    return _call(
+    return await execution_workers.run(
+        _call,
         lambda: simulation.advance_session(
             event, session_id, principal_id=principal.user_id
         )
@@ -164,9 +165,12 @@ def public_delete_session(token: str, session_id: str):
 
 
 @router.post("/api/sim/{token}/sessions/{session_id}/tic")
-def public_advance_session(token: str, session_id: str):
+async def public_advance_session(token: str, session_id: str):
     event = _event_for_token(token)
-    return _call(lambda: simulation.advance_session(event, session_id, principal_id=None))
+    return await execution_workers.run(
+        _call,
+        lambda: simulation.advance_session(event, session_id, principal_id=None),
+    )
 
 
 @router.post("/api/sim/{token}/sessions/{session_id}/clear-error")
