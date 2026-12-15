@@ -251,8 +251,13 @@ def sequence_in_flight(
 @router.get("/api/sequence/status")
 def sequence_status(
     state_id: str = Query(""),
-    principal: Principal = Depends(auth.current_principal),
+    principal: Principal = Depends(auth.current_principal_or_agent),
 ):
+    """Read one run. A signed-in user or an agent key for the run's space may call it.
+
+    Returning a finished result marks it read, so a later purge can drop it once
+    the caller has collected it. Waiting and pending polls do not.
+    """
     sid = (state_id or "").strip()
     if not sid:
         raise bad_request("state_id is required")
@@ -268,6 +273,8 @@ def sequence_status(
     progress = row.get("progress") if isinstance(row.get("progress"), dict) else {}
     wait = progress.get("wait") if isinstance((progress or {}).get("wait"), dict) else {}
     stored = row.get("result") if isinstance(row.get("result"), dict) else None
+    if status in ("inactive", "cancelled") and str(row.get("run_start_date") or "").strip():
+        catalog.mark_state_result_read(sid)
     if status in ("inactive", "cancelled") and stored:
         return stored
     if status == "pending":

@@ -7,7 +7,8 @@ Covers:
   - loop ``delay_seconds`` parks between passes, not before the first;
   - Stop cancels waiting/pending; cooperative cancel between steps;
   - state CHECK migration accepts ``waiting`` / ``cancelled``;
-  - in-flight listing; latest-finished row survives purge (see also
+  - in-flight listing; unread finished rows survive purge, and a read older
+    row is dropped while the latest remains (see also
     ``tests/state-purge-finished.py``).
 
 Steps that are not wait STEPs are stubbed via ``execution_run._execute_step``.
@@ -414,12 +415,19 @@ try:
     newer, newer_sid = run(fin_pkg)
     check("zero-duration runs finish", older.get("status") == "inactive" and newer.get("status") == "inactive")
     catalog.purge_finished_state_packages()
+    before_read = {
+        row[0]
+        for row in catalog.catalog_conn().execute("SELECT id FROM state").fetchall()
+    }
+    check("purge keeps an unread older finished row", older_sid in before_read)
+    catalog.mark_state_result_read(older_sid)
+    catalog.purge_finished_state_packages()
     remaining = {
         row[0]
         for row in catalog.catalog_conn().execute("SELECT id FROM state").fetchall()
     }
     check("purge keeps the latest finished row for the sequence", newer_sid in remaining)
-    check("purge drops the older finished row for the sequence", older_sid not in remaining)
+    check("purge drops the older finished row once it has been read", older_sid not in remaining)
 
     # --- CHECK migration accepts waiting / cancelled ---------------------------
     mig_dir = tempfile.mkdtemp(prefix="pona-flow-wait-mig-")

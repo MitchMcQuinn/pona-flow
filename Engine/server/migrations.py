@@ -144,6 +144,7 @@ def run_startup_migrations() -> None:
         # Rebuild state.status CHECK for waiting/cancelled; add result column.
         catalog._rebuild_state_status_check(conn)
         sqlite_util.ensure_column(conn, "state", "result", "TEXT")
+        sqlite_util.ensure_column(conn, "state", "result_read", "INTEGER NOT NULL DEFAULT 0")
         # Additive column migrations on the existing spaces table
         # (groups/is_private/dev_mode/hide_empty_sequence_groups).
         spaces.ensure_catalog_space_schema(conn)

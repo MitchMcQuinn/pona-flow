@@ -73,6 +73,9 @@ def _ensure_state_table(conn: sqlite3.Connection) -> None:
     sqlite_util.ensure_column(conn, "state", "run_start_date", "TEXT", commit=False)
     sqlite_util.ensure_column(conn, "state", "progress", "TEXT", commit=False)
     sqlite_util.ensure_column(conn, "state", "result", "TEXT", commit=False)
+    sqlite_util.ensure_column(
+        conn, "state", "result_read", "INTEGER NOT NULL DEFAULT 0", commit=False
+    )
     conn.commit()
 
 
@@ -630,6 +633,21 @@ def update_state_progress(state_id: str, progress: dict[str, Any] | None) -> Non
         conn.commit()
 
 
+def mark_state_result_read(state_id: str) -> None:
+    """Record that a caller has been given this run's finished result.
+
+    Finished rows stay in ``state`` until this happens, so every concurrent run of
+    one sequence can still be read. A later purge may then drop a read row that is
+    not the latest finished row for its sequence.
+    """
+    sid = (state_id or "").strip()
+    if not sid:
+        return
+    with catalog_connection() as conn:
+        conn.execute("UPDATE state SET result_read = 1 WHERE id = ?", (sid,))
+        conn.commit()
+
+
 def update_state_result(state_id: str, result: dict[str, Any] | None) -> None:
     """Persist the completion payload so a background resume can be polled."""
     sid = (state_id or "").strip()
@@ -984,23 +1002,25 @@ def delete_unrun_state_packages(
 
 
 def purge_finished_state_packages(exclude_id: str | None = None) -> int:
-    """Delete stale finished run packages; keep the latest per sequence.
+    """Delete finished runs that a caller has already read, except the latest.
 
     Finished means ``inactive`` or ``cancelled`` with a ``run_start_date``. Rows
     still needed are preserved:
 
       - composed-but-unrun packages (``run_start_date`` NULL);
       - in-flight runs (``active`` / ``pending`` / ``waiting``);
-      - the latest finished row per (sequence, owner, space), so the UI can poll
-        a background wait's result;
+      - every finished row that has not been read yet (``result_read`` is 0), so
+        concurrent runs of one sequence can each be collected;
+      - the latest finished row per (sequence, owner, space), read or not, so the
+        UI can poll the most recent run again;
       - ``exclude_id`` when supplied.
     """
     with catalog_connection() as conn:
         cur = conn.execute(
-            "SELECT id, package, status, run_start_date FROM state "
+            "SELECT id, package, run_start_date, COALESCE(result_read, 0) FROM state "
             "WHERE status IN ('inactive', 'cancelled') AND run_start_date IS NOT NULL"
         )
-        groups: dict[tuple[str, str, str], list[tuple[str, str]]] = {}
+        groups: dict[tuple[str, str, str], list[tuple[str, str, int]]] = {}
         for row in cur.fetchall():
             try:
                 package = json.loads(row[1] or "{}")
@@ -1011,7 +1031,7 @@ def purge_finished_state_packages(exclude_id: str | None = None) -> int:
                 str((package or {}).get("owner_id") or "").strip(),
                 str((package or {}).get("space_id") or "").strip(),
             )
-            groups.setdefault(key, []).append((row[0], str(row[3] or "")))
+            groups.setdefault(key, []).append((row[0], str(row[2] or ""), int(row[3] or 0)))
         keep: set[str] = set()
         eid = (exclude_id or "").strip()
         if eid:
@@ -1022,8 +1042,10 @@ def purge_finished_state_packages(exclude_id: str | None = None) -> int:
             latest_id = rows_sorted[0][0] if rows_sorted else ""
             if latest_id:
                 keep.add(latest_id)
-            for row_id, _ in rows_sorted:
-                if row_id not in keep:
+            for row_id, _started, read in rows_sorted:
+                if read == 0:
+                    keep.add(row_id)
+                elif row_id not in keep:
                     delete_ids.append(row_id)
         if not delete_ids:
             return 0

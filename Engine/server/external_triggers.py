@@ -199,7 +199,9 @@ def dispatch_external_event(
     ran: list[str] = []
     failed: list[str] = []
     try:
-        scheduler._resume_event_waiters(event_id, params=params, trigger=trigger)
+        scheduler._resume_event_waiters(
+            event_id, params=params, trigger=trigger, payload=payload
+        )
     except Exception as e:
         sys.stderr.write(f"external trigger: resume waiters for {event_id!r} failed: {e}\n")
     for seq_id in event.get("sequences") or []:

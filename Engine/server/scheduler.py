@@ -28,7 +28,7 @@ import sys
 from datetime import datetime, timezone
 from typing import Any, Optional
 
-from . import catalog, config, console_hub, embeddings, execution, spaces, triggers
+from . import catalog, config, console_hub, embeddings, execution, execution_wait, spaces, triggers
 
 # Upper bound on how long the loop sleeps between checks. Bounds responsiveness to
 # clock changes and acts as a safety net even though create/edit/delete signal a wake.
@@ -102,13 +102,23 @@ def _event_params(event: dict[str, Any]) -> dict[str, Any]:
 
 
 def _resume_event_waiters(
-    event_id: str, params: dict[str, Any] | None = None, trigger: str = "event"
+    event_id: str,
+    params: dict[str, Any] | None = None,
+    trigger: str = "event",
+    payload: Any = None,
 ) -> None:
-    """Release runs parked on this event and continue them."""
+    """Release the parked runs this event delivery is for, and continue them.
+
+    A delivery that does not carry the fields the gate reads resumes nobody.
+    A delivery that names one run, or that carries a value the run already holds,
+    resumes only the matching runs.
+    """
     eid = (event_id or "").strip()
     if not eid:
         return
     for row in catalog.list_waiting_for_event(eid):
+        if not execution_wait.event_addresses_waiter(row, params, payload):
+            continue
         state_id = str(row.get("id") or "")
         package = row.get("package") or {}
         space_id = str(package.get("space_id") or "").strip()

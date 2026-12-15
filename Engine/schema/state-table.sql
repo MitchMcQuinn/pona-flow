@@ -9,5 +9,9 @@ CREATE TABLE IF NOT EXISTS state (
     -- Executor resume state: remaining step queue + resolved values + visited steps.
     progress TEXT,
     -- Completion payload for the UI to poll after a background wait resume.
-    result TEXT
+    result TEXT,
+    -- 0 until a caller reads a finished result (status poll or a retry of its
+    -- state_id). Unread finished runs are kept; read ones collapse to the latest
+    -- per sequence. See catalog.purge_finished_state_packages.
+    result_read INTEGER NOT NULL DEFAULT 0
 );

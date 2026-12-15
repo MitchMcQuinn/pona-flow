@@ -96,6 +96,93 @@ def wait_due(wait: dict[str, Any] | None, now: datetime | None = None) -> bool:
     return until <= (now or now_utc())
 
 
+def gate_input_fields(package: dict[str, Any], progress: dict[str, Any] | None) -> set[str]:
+    """Parameter names the decision immediately after a parked wait reads.
+
+    The parked step is the head of ``progress.queue``. Each operation step it
+    points at contributes the ``$name`` operands of its comparisons. A wait that
+    continues into a step with no such operand (a plain mark, a query) has no
+    gate fields: the event itself is the signal.
+    """
+    steps = {
+        str(step.get("id")): step
+        for step in (package.get("steps") or [])
+        if isinstance(step, dict) and step.get("id")
+    }
+    queue = progress.get("queue") if isinstance(progress, dict) else None
+    if not isinstance(queue, list) or not queue:
+        return set()
+    head = steps.get(str(queue[0]))
+    if not isinstance(head, dict):
+        return set()
+    names: set[str] = set()
+    for transition in head.get("next") or []:
+        if not isinstance(transition, dict):
+            continue
+        target = steps.get(str(transition.get("id") or ""))
+        if not isinstance(target, dict) or str(target.get("kind") or "") != "operation":
+            continue
+        evaluation = target.get("evaluation") if isinstance(target.get("evaluation"), dict) else {}
+        groups = evaluation.get("groups") if isinstance(evaluation.get("groups"), list) else []
+        for group in groups:
+            if not isinstance(group, dict):
+                continue
+            statements = group.get("statements") if isinstance(group.get("statements"), list) else []
+            for statement in statements:
+                if not isinstance(statement, dict):
+                    continue
+                for side in ("x", "y"):
+                    raw = statement.get(side)
+                    if isinstance(raw, str) and _PARAM_EXACT.match(raw.strip()):
+                        names.add(raw.strip()[1:])
+    return names
+
+
+def _value_carried(value: Any) -> bool:
+    if value is None:
+        return False
+    if isinstance(value, str) and not value.strip():
+        return False
+    return True
+
+
+def event_addresses_waiter(
+    row: dict[str, Any], params: dict[str, Any] | None, payload: Any = None
+) -> bool:
+    """Whether this event delivery should resume this one parked run.
+
+    The delivery must carry every field the gate reads (mapped into ``params``).
+    A ``state_id`` in the body resumes only that run. Otherwise a field the run
+    already holds (the post id, for example) selects the runs whose value matches,
+    and a delivery with no such field resumes every waiter on the event.
+    """
+    package = row.get("package") if isinstance(row.get("package"), dict) else {}
+    progress = row.get("progress") if isinstance(row.get("progress"), dict) else {}
+    supplied = params if isinstance(params, dict) else {}
+    for name in gate_input_fields(package, progress):
+        if name not in supplied or not _value_carried(supplied.get(name)):
+            return False
+    body = payload if isinstance(payload, dict) else {}
+    named = body.get("state_id", supplied.get("state_id"))
+    if named is not None and not isinstance(named, (dict, list)):
+        token = str(named).strip()
+        if token:
+            return token == str(row.get("id") or "")
+    resolved = progress.get("resolved") if isinstance(progress.get("resolved"), dict) else {}
+    needed = gate_input_fields(package, progress)
+    incoming: dict[str, Any] = {}
+    for source in (body, supplied):
+        for key, value in source.items():
+            text = str(key)
+            if text == "state_id" or text in needed:
+                continue
+            incoming[text] = value
+    for key, value in incoming.items():
+        if key in resolved and str(resolved[key]) != str(value):
+            return False
+    return True
+
+
 def park_spec_for_step(
     step: dict[str, Any], resolved: dict[str, Any], now: datetime | None = None
 ) -> dict[str, Any] | None:

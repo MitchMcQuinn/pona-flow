@@ -20,9 +20,37 @@ the single source of truth for the resumable state machine.
 from __future__ import annotations
 
 import sys
-from typing import Any
+import threading
+from typing import Any, Callable
 
 from . import catalog, execution
+
+# Serializes compose → claim for one sequence and owner. compose_and_store deletes
+# that owner's previous unrun package before inserting the new one. Two runs that
+# start together used to delete each other's row in the gap before claim, and the
+# caller then polled a state_id that no longer existed. The lock covers only that
+# gap: it is released as soon as the new row is claimed (status active).
+_start_guard = threading.Lock()
+_start_locks: dict[tuple[str, str, str], threading.Lock] = {}
+
+
+def _compose_run_release(space_id: str, sequence_id: str, owner_id: str | None) -> Callable[[], None]:
+    key = ((space_id or "").strip(), (sequence_id or "").strip(), (owner_id or "").strip())
+    with _start_guard:
+        lock = _start_locks.get(key)
+        if lock is None:
+            lock = threading.Lock()
+            _start_locks[key] = lock
+    lock.acquire()
+    open_lock = True
+
+    def release() -> None:
+        nonlocal open_lock
+        if open_lock:
+            open_lock = False
+            lock.release()
+
+    return release
 
 
 def run_sequence_once(
@@ -66,19 +94,26 @@ def run_sequence_once(
             audit_detail=audit_detail,
         )
 
-    composed = execution.compose_and_store(sid, seq_id, owner_id=owner_id)
-    new_state_id = str(composed.get("state_id") or "")
-    if not new_state_id:
-        return {"status": "error", "message": "failed to compose sequence"}
-    return execution.run_execution(
-        sid,
-        new_state_id,
-        run_params,
-        trigger=trigger,
-        principal_id=principal_id,
-        event_id=event_id,
-        audit_detail=audit_detail,
-    )
+    # Hold the compose→claim lock until the new row is active, then let the run
+    # proceed alongside any other run of this sequence.
+    release_start = _compose_run_release(sid, seq_id, owner_id)
+    try:
+        composed = execution.compose_and_store(sid, seq_id, owner_id=owner_id)
+        new_state_id = str(composed.get("state_id") or "")
+        if not new_state_id:
+            return {"status": "error", "message": "failed to compose sequence"}
+        return execution.run_execution(
+            sid,
+            new_state_id,
+            run_params,
+            trigger=trigger,
+            principal_id=principal_id,
+            event_id=event_id,
+            audit_detail=audit_detail,
+            release_after_claim=release_start,
+        )
+    finally:
+        release_start()
 
 
 def list_runnable_sequences(space_id: str) -> list[dict[str, Any]]:
