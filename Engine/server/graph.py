@@ -35,7 +35,7 @@ except ImportError:
     GraphDatabase = None  # type: ignore[misc, assignment]
     Neo4jError = Exception  # type: ignore[misc, assignment]
 
-from . import cypher_utils, spaces
+from . import cypher_utils, graph_scope, spaces
 
 NEO4J_AVAILABLE = GraphDatabase is not None
 
@@ -143,6 +143,8 @@ def _auth_failure_kind(exc: BaseException) -> str | None:
 _AUTH_LOCK = threading.Lock()
 # (bolt uri, configured user, password) -> (user, database) that succeeded.
 _AUTH_CACHE: dict[tuple[str, str, str], tuple[str, str | None]] = {}
+_SPACE_MIGRATION_LOCK = threading.Lock()
+_SPACE_MIGRATED_CONNECTIONS: set[tuple[str, str, str]] = set()
 
 
 def _call_in_session(uri: str, user: str, password: str, fn: Callable[..., Any]) -> Any:
@@ -197,6 +199,62 @@ def _call_in_session(uri: str, user: str, password: str, fn: Callable[..., Any])
     return run(preferred)
 
 
+def _shared_connection_space_labels(cfg: dict[str, str]) -> dict[str, list[str]]:
+    """Space -> registered attributive labels for every space on this graph connection."""
+    wanted = (direct_bolt_uri(cfg["uri"]), cfg["user"], cfg["password"])
+    out: dict[str, list[str]] = {}
+    with spaces.catalog_db() as conn:
+        rows = conn.execute(
+            "SELECT id, labels, neo4j_uri_key, neo4j_user_key, neo4j_password_key FROM spaces"
+        ).fetchall()
+    for row in rows:
+        try:
+            other = spaces.neo4j_config_for_space(str(row[0]))
+        except ValueError:
+            continue
+        actual = (direct_bolt_uri(other["uri"]), other["user"], other["password"])
+        if actual == wanted:
+            out[str(row[0])] = spaces.parse_space_labels_column(row[1])
+    return out
+
+
+def _ensure_shared_graph_ownership(cfg: dict[str, str]) -> None:
+    """Backward-compatible lazy migration for nodes created before space ownership.
+
+    Existing labels were globally unique and ``spaces.labels`` records which space
+    created each one.  That makes legacy ownership deterministic.  Nodes without a
+    registered label remain unowned and therefore invisible to scoped requests.
+    """
+    key = (direct_bolt_uri(cfg["uri"]), cfg["user"], cfg["password"])
+    if key in _SPACE_MIGRATED_CONNECTIONS:
+        return
+    with _SPACE_MIGRATION_LOCK:
+        if key in _SPACE_MIGRATED_CONNECTIONS:
+            return
+        labels_by_space = _shared_connection_space_labels(cfg)
+
+        def migrate(session: Any) -> None:
+            for space_id, labels in labels_by_space.items():
+                if not labels:
+                    continue
+                session.run(
+                    f"MATCH (n) WHERE n.{graph_scope.SPACE_PROPERTY} IS NULL "
+                    "AND n.attributive_label IN $labels "
+                    f"SET n.{graph_scope.SPACE_PROPERTY} = $space_id",
+                    {"labels": labels, "space_id": space_id},
+                ).consume()
+            # A relationship is owned only when both endpoints have the same owner.
+            session.run(
+                f"MATCH (a)-[r]->(b) WHERE r.{graph_scope.SPACE_PROPERTY} IS NULL "
+                f"AND a.{graph_scope.SPACE_PROPERTY} IS NOT NULL "
+                f"AND a.{graph_scope.SPACE_PROPERTY} = b.{graph_scope.SPACE_PROPERTY} "
+                f"SET r.{graph_scope.SPACE_PROPERTY} = a.{graph_scope.SPACE_PROPERTY}"
+            ).consume()
+
+        _call_in_session(cfg["uri"], cfg["user"], cfg["password"], migrate)
+        _SPACE_MIGRATED_CONNECTIONS.add(key)
+
+
 def ping_neo4j(uri: str, user: str, password: str) -> None:
     """Open one session. Raises the driver's error when the database rejects it."""
 
@@ -227,7 +285,7 @@ def _strip_embedding_properties(value: Any) -> Any:
         return {
             key: _strip_embedding_properties(val)
             for key, val in value.items()
-            if key != EMBEDDING_PROPERTY
+            if key not in (EMBEDDING_PROPERTY, graph_scope.SPACE_PROPERTY)
         }
     if isinstance(value, list):
         return [_strip_embedding_properties(item) for item in value]
@@ -293,7 +351,11 @@ def _collect_graph_entities(value, nodes: dict[str, Any], rels: dict[str, Any]) 
 
 
 def run_cypher_for_space(
-    space_id: str, cypher: str, params: dict[str, Any] | None = None
+    space_id: str,
+    cypher: str,
+    params: dict[str, Any] | None = None,
+    *,
+    scope: bool = True,
 ) -> dict[str, Any]:
     """
     Execute one Cypher statement for a space; return records and summary counters.
@@ -302,10 +364,30 @@ def run_cypher_for_space(
     """
     _require_neo4j()
     cfg = spaces.neo4j_config_for_space(space_id)
-    params = params or {}
+    params = dict(params or {})
+    statement = cypher
+    if scope:
+        def contains_reserved_key(value: Any) -> bool:
+            if isinstance(value, dict):
+                return any(
+                    str(key).casefold() == graph_scope.SPACE_PROPERTY.casefold()
+                    or contains_reserved_key(item)
+                    for key, item in value.items()
+                )
+            if isinstance(value, (list, tuple)):
+                return any(contains_reserved_key(item) for item in value)
+            return False
+
+        if contains_reserved_key(params):
+            raise ValueError(
+                f"{graph_scope.SPACE_PROPERTY} is a reserved system property"
+            )
+        _ensure_shared_graph_ownership(cfg)
+        statement = graph_scope.scope_cypher(cypher)
+        params[graph_scope.SPACE_PARAMETER] = (space_id or "").strip()
 
     def work(session: Any) -> dict[str, Any]:
-        result = session.run(cypher, params)
+        result = session.run(statement, params)
         records: list[dict[str, Any]] = []
         graph_nodes: dict[str, Any] = {}
         graph_rels: dict[str, Any] = {}
@@ -315,6 +397,15 @@ def run_cypher_for_space(
                 _collect_graph_entities(value, graph_nodes, graph_rels)
         _enrich_graph_nodes_display_labels(space_id, graph_nodes)
         summary = result.consume()
+        if scope:
+            session.run(
+                f"MATCH (a)-[r]->(b) "
+                f"WHERE a.{graph_scope.SPACE_PROPERTY} = ${graph_scope.SPACE_PARAMETER} "
+                f"AND b.{graph_scope.SPACE_PROPERTY} = ${graph_scope.SPACE_PARAMETER} "
+                f"AND r.{graph_scope.SPACE_PROPERTY} IS NULL "
+                f"SET r.{graph_scope.SPACE_PROPERTY} = ${graph_scope.SPACE_PARAMETER}",
+                {graph_scope.SPACE_PARAMETER: (space_id or "").strip()},
+            ).consume()
         return {
             "records": records,
             "graph": {
@@ -808,7 +899,7 @@ def fetch_step_flow_graph(space_id: str, query_id: str | None = None) -> dict[st
 
     from . import catalog
 
-    package = catalog.fetch_query_package(qid)
+    package = catalog.fetch_query_package(qid, space_id)
     if not package:
         return {"nodes": [], "relationships": []}
 
@@ -1266,6 +1357,7 @@ def instance_property_exists(
         space_id,
         "CALL db.labels() YIELD label RETURN count(CASE WHEN label = 'INSTANCE' THEN 1 END) > 0 AS exists",
         {},
+        scope=False,
     )
     if not label_probe.get("records") or not bool(label_probe["records"][0].get("exists")):
         return False

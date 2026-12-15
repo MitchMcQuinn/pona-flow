@@ -53,9 +53,9 @@ def check_document(
 ) -> dict[str, Any]:
     """One report per module and form view. ``ok`` is false when one would show the shape note or has no sequence to run."""
     source = catalog._normalize_console_document(document if isinstance(document, dict) else {})
-    resolve_fn = resolve or _resolve
+    resolve_fn = resolve or (lambda ref: _resolve(space_id, ref))
     if resolve is None:
-        source = console_service.link_console_document(source)
+        source = console_service.link_console_document(space_id, source)
     else:
         source = _link_document(source, resolve_fn)
     run = execute or _execute_data(space_id, principal, console_id)
@@ -342,12 +342,12 @@ def _execute_data(space_id: str, principal: Principal | None, console_id: str) -
     return execute
 
 
-def _resolve(ref: str) -> dict[str, Any] | None:
+def _resolve(space_id: str, ref: str) -> dict[str, Any] | None:
     token = (ref or "").strip()
     if not token:
         return None
     try:
-        return console_service.resolve_console_target(token)
+        return console_service.resolve_console_target(space_id, token)
     except ConsoleRunError:
         return None
 

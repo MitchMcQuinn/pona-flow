@@ -412,7 +412,7 @@ _orig_fetch = catalog.fetch_query_for_compose
 
 execution_compose._load_step_entities = lambda space_id: ENTITIES  # type: ignore[assignment]
 execution_compose._load_step_adjacency = lambda space_id, entities=None: ADJACENCY  # type: ignore[assignment]
-catalog.fetch_query_for_compose = lambda qid: ROWS.get((qid or "").strip())  # type: ignore[assignment]
+catalog.fetch_query_for_compose = lambda qid, space_id: ROWS.get((qid or "").strip())  # type: ignore[assignment]
 
 
 def transitions(package: dict, step_id: str) -> set[str]:

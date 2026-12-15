@@ -789,7 +789,7 @@ def execute(
         if name == "list_catalog":
             wanted = str(arguments.get("kind") or "all").strip()
             rows = []
-            for row in catalog.fetch_saved_queries():
+            for row in catalog.fetch_saved_queries(space_id):
                 if wanted not in ("", "all") and row.get("kind") != wanted:
                     continue
                 rows.append(
@@ -805,7 +805,9 @@ def execute(
                 )
             return ToolResult(_clip({"ok": True, "items": rows}))
         if name == "get_catalog_item":
-            package = catalog.fetch_query_package(str(arguments.get("id") or ""))
+            package = catalog.fetch_query_package(
+                str(arguments.get("id") or ""), space_id
+            )
             if package is None:
                 return ToolResult({"ok": False, "error": "not found"})
             return ToolResult(_clip({"ok": True, "item": package}))
@@ -954,7 +956,7 @@ def execute(
             kind = str(arguments.get("kind") or "").strip()
             ident = str(arguments.get("id") or "").strip()
             if kind == "sequence":
-                snapshot = catalog.fetch_query_for_compose(ident)
+                snapshot = catalog.fetch_query_for_compose(ident, space_id)
                 title = (snapshot or {}).get("name") or "Sequence"
             elif kind == "event":
                 snapshot = catalog.get_event(ident)

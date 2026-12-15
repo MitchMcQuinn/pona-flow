@@ -343,7 +343,7 @@ def schema_affected_operations(
     if not al:
         raise bad_request("Query parameter attributive_label is required")
     try:
-        operations = schema_update.find_affected_create_instance_operations(al)
+        operations = schema_update.find_affected_create_instance_operations(sid, al)
     except Exception as e:
         sys.stderr.write(f"schema-affected-operations error: {e}\n")
         raise HTTPException(500, str(e))

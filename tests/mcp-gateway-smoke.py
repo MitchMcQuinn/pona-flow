@@ -131,7 +131,15 @@ try:
         return {"status": "inactive", "state_id": "ID_state", "final_result": {"ok": True}}
 
     orig_run = sequence_service.run_sequence_once
+    orig_fetch = mcp_gateway.catalog.fetch_query_for_compose
     sequence_service.run_sequence_once = _stub_run  # type: ignore[assignment]
+    mcp_gateway.catalog.fetch_query_for_compose = (  # type: ignore[assignment]
+        lambda sequence_id, space_id: (
+            {"id": sequence_id}
+            if sequence_id in {"ID_ok", "ID_denied"}
+            else None
+        )
+    )
     try:
         result = mcp_gateway.run_tool(
             agent, "TEST", "ID_ok", {"name": "mitchie", "state_id": "ID_prev"}
@@ -145,8 +153,16 @@ try:
 
         denied = mcp_gateway.run_tool(agent, "TEST", "ID_denied", {})
         check("run_tool denies unpermitted sequence", denied.get("status") == "error")
+        foreign = mcp_gateway.run_tool(
+            principal("root", is_super=True), "TEST", "ID_foreign", {}
+        )
+        check(
+            "run_tool rejects a sequence from another space",
+            foreign.get("status") == "error",
+        )
     finally:
         sequence_service.run_sequence_once = orig_run  # type: ignore[assignment]
+        mcp_gateway.catalog.fetch_query_for_compose = orig_fetch  # type: ignore[assignment]
 finally:
     sequence_service.list_runnable_sequences = orig_list  # type: ignore[assignment]
     auth.effective_permissions = orig_eff  # type: ignore[assignment]

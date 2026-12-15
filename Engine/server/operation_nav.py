@@ -46,23 +46,24 @@ def register_sequence_labels(space_id: str, statements: list[str]) -> None:
         spaces.append_space_attributive_labels(space_id, labels)
 
 
-def _sequence_id_for_name(name: str) -> str:
+def _sequence_id_for_name(space_id: str, name: str) -> str:
     token = (name or "").strip()
     if not token:
         return ""
     with catalog.catalog_connection() as conn:
         row = conn.execute(
-            "SELECT id FROM queries WHERE kind = 'sequence' AND name = ? ORDER BY id LIMIT 1",
-            (token,),
+            "SELECT id FROM queries WHERE space_id = ? AND kind = 'sequence' "
+            "AND name = ? ORDER BY id LIMIT 1",
+            (space_id, token),
         ).fetchone()
     return str(row[0]) if row else ""
 
 
-def _operation_meta(operation_id: str) -> tuple[str | None, str]:
+def _operation_meta(space_id: str, operation_id: str) -> tuple[str | None, str]:
     with catalog.catalog_connection() as conn:
         row = conn.execute(
-            "SELECT group_title, description FROM queries WHERE id = ?",
-            (operation_id,),
+            "SELECT group_title, description FROM queries WHERE id = ? AND space_id = ?",
+            (operation_id, space_id),
         ).fetchone()
     if row is None:
         return None, ""
@@ -162,13 +163,13 @@ def _wrap_step(space_id: str, operation_id: str, label: str) -> None:
 
 def publish_operation_sequence(space_id: str, operation_id: str) -> str:
     """Wrap an operation as a one-step sequence and register its label. Idempotent."""
-    op = catalog.fetch_query_for_compose(operation_id)
+    op = catalog.fetch_query_for_compose(operation_id, space_id)
     if op is None or str(op.get("kind") or "") != "operation":
         return ""
     label = str(op.get("name") or "").strip()
     if not label:
         return ""
-    sequence_id = _sequence_id_for_name(label)
+    sequence_id = _sequence_id_for_name(space_id, label)
     registered = label in set(spaces.fetch_space_labels(space_id))
     wrapped = graph.fetch_step_wrap_entity_id(space_id, operation_id)
     if sequence_id and registered and wrapped:
@@ -177,9 +178,10 @@ def publish_operation_sequence(space_id: str, operation_id: str) -> str:
         _wrap_step(space_id, operation_id, label)
     if not sequence_id:
         sequence_id = id_generator.generate_id()
-        group, description = _operation_meta(operation_id)
+        group, description = _operation_meta(space_id, operation_id)
         catalog.upsert_queries_catalog_row(
             sequence_id,
+            space_id,
             label,
             [one_step_sequence_cypher(label)],
             [],
@@ -231,7 +233,9 @@ def _accepted_operation_ids(space_id: str) -> list[str]:
                 continue
             op_id = str(payload.get("id") or "").strip()
             if not op_id:
-                named = catalog.find_query_by_name(str(payload.get("name") or ""))
+                named = catalog.find_query_by_name(
+                    str(payload.get("name") or ""), space_id
+                )
                 if named and str(named.get("kind") or "") == "operation":
                     op_id = str(named.get("id") or "")
             if not op_id or op_id in seen:

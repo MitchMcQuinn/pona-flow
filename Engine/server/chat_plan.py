@@ -2420,7 +2420,7 @@ def load_space_names(space_id: str) -> dict[str, set[str]] | None:
         schemas = _graph_labels(space_id, "SCHEMA")
         steps = _graph_labels(space_id, "STEP")
         sequences: set[str] = set()
-        for row in catalog.fetch_saved_queries():
+        for row in catalog.fetch_saved_queries(space_id):
             if str(row.get("kind") or "") != "sequence":
                 continue
             name = str(row.get("name") or "").strip()
@@ -2507,7 +2507,7 @@ def load_space_records(space_id: str, items: list[dict[str, Any]]) -> dict[str, 
             except Exception:
                 query_ids = {}
             try:
-                rows = catalog.fetch_saved_queries()
+                rows = catalog.fetch_saved_queries(space_id)
             except Exception:
                 rows = []
             for row in rows:
@@ -2520,7 +2520,7 @@ def load_space_records(space_id: str, items: list[dict[str, Any]]) -> dict[str, 
             for name, query_id in query_ids.items():
                 package = None
                 try:
-                    package = catalog.fetch_query_package(query_id)
+                    package = catalog.fetch_query_package(query_id, space_id)
                 except Exception:
                     package = None
                 if isinstance(package, dict):

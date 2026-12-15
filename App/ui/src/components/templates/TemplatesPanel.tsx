@@ -120,7 +120,7 @@ export function TemplatesPanel({ spaceId }: TemplatesPanelProps) {
     setSourcesLoaded(false);
     try {
       const [allQueries, schemaList, eventList] = await Promise.all([
-        fetchSequences(),
+        fetchSequences(spaceId),
         fetchTemplateSchemas(spaceId),
         fetchEvents(spaceId)
       ]);

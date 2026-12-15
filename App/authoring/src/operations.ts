@@ -109,7 +109,7 @@ export async function updateQueryOperation(ctx: AuthoringContext): Promise<Seque
   let groupTitle: string | undefined;
   let description: string | undefined;
   try {
-    const stored = await connector.fetchQueryPackage(operationId);
+    const stored = await connector.fetchQueryPackage(operationId, ctx.spaceId);
     groupTitle = stored.group_title || undefined;
     description = stored.description || undefined;
   } catch {

@@ -151,7 +151,11 @@ class CypherRecorder:
         self.count = count
 
     def __call__(
-        self, space_id: str, cypher: str, params: dict[str, Any] | None = None
+        self,
+        space_id: str,
+        cypher: str,
+        params: dict[str, Any] | None = None,
+        **_kwargs: Any,
     ) -> dict[str, Any]:
         self.calls.append((cypher, dict(params or {})))
         return {"records": [{"c": self.count}]}

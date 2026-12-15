@@ -94,13 +94,13 @@ def list_runnable_sequences(space_id: str) -> list[dict[str, Any]]:
     """
     sid = (space_id or "").strip()
     sequences: list[dict[str, Any]] = []
-    for q in catalog.fetch_saved_queries():
+    for q in catalog.fetch_saved_queries(sid):
         if q.get("kind") != "sequence" or not int(q.get("runtime_enabled") or 0):
             continue
         if int(q.get("suspended") or 0):
             continue
         seq_id = str(q.get("id") or "")
-        detail = catalog.fetch_query_for_compose(seq_id) or {}
+        detail = catalog.fetch_query_for_compose(seq_id, sid) or {}
         if not int(detail.get("triggerable", 1)):
             continue
         sequences.append(

@@ -133,11 +133,12 @@ def _step_entities(space_id: str) -> list[dict[str, Any]]:
         conn.close()
 
 
-def _catalog_queries() -> list[dict[str, Any]]:
+def _catalog_queries(space_id: str) -> list[dict[str, Any]]:
     conn = catalog.catalog_conn()
     try:
         cur = conn.execute(
-            "SELECT id, name, kind, operation, cypher FROM queries"
+            "SELECT id, name, kind, operation, cypher FROM queries WHERE space_id = ?",
+            ((space_id or "").strip(),),
         )
         return [
             {
@@ -153,10 +154,14 @@ def _catalog_queries() -> list[dict[str, Any]]:
         conn.close()
 
 
-def _state_rows() -> list[dict[str, Any]]:
+def _state_rows(space_id: str) -> list[dict[str, Any]]:
     conn = catalog.catalog_conn()
     try:
-        cur = conn.execute("SELECT id, status, package FROM state")
+        cur = conn.execute(
+            "SELECT id, status, package FROM state "
+            "WHERE json_extract(package, '$.space_id') = ?",
+            ((space_id or "").strip(),),
+        )
         return [
             {
                 "id": (row[0] or "").strip(),
@@ -193,7 +198,7 @@ def resolve_schema_deletion(space_id: str, attributive_label: str) -> dict[str, 
     # references; relationship patterns add their own labels.
     affected_labels = {al} | set(targets["relationship_labels"])
 
-    queries = _catalog_queries()
+    queries = _catalog_queries(sid)
     affected_queries: list[dict[str, str]] = []
     affected_query_ids: set[str] = set()
     for q in queries:
@@ -242,7 +247,7 @@ def resolve_schema_deletion(space_id: str, attributive_label: str) -> dict[str, 
     ref_tokens = affected_query_ids | affected_sequence_ids | affected_step_labels
     affected_state: list[dict[str, str]] = []
     if ref_tokens:
-        for state in _state_rows():
+        for state in _state_rows(sid):
             package = state["package"]
             if any(token and token in package for token in ref_tokens):
                 affected_state.append({"id": state["id"], "status": state["status"]})
@@ -352,7 +357,9 @@ def delete_entities_rows(space_id: str, entity_ids: list[str]) -> int:
         conn.close()
 
 
-def delete_catalog_rows(query_ids: list[str], state_ids: list[str]) -> dict[str, int]:
+def delete_catalog_rows(
+    space_id: str, query_ids: list[str], state_ids: list[str]
+) -> dict[str, int]:
     """Delete catalog ``queries`` and ``state`` rows by id (idempotent).
 
     Shared by the SCHEMA and STEP delete cascades.
@@ -365,7 +372,8 @@ def delete_catalog_rows(query_ids: list[str], state_ids: list[str]) -> dict[str,
         if q_ids:
             placeholders = ",".join("?" * len(q_ids))
             cur = conn.execute(
-                f"DELETE FROM queries WHERE id IN ({placeholders})", q_ids
+                f"DELETE FROM queries WHERE space_id = ? AND id IN ({placeholders})",
+                [(space_id or "").strip(), *q_ids],
             )
             deleted_queries = cur.rowcount
         s_ids = sorted({(s or "").strip() for s in state_ids if (s or "").strip()})
@@ -417,10 +425,11 @@ def execute_schema_deletion(
         + resolution["instance_rel_ids"],
     )
     result["catalog"] = delete_catalog_rows(
+        resolution["space_id"],
         resolution["affected_query_ids"] + resolution["affected_sequence_ids"],
         [s["id"] for s in resolution["affected_state"]],
     )
-    stripped = spaces.remove_attributive_labels_from_all_spaces(resolution["strip_labels"])
-    result["unlinked_labels"] = stripped.get(sid, [])
+    stripped = spaces.remove_space_attributive_labels(sid, resolution["strip_labels"])
+    result["unlinked_labels"] = stripped.get("removed", [])
     result["purged"] = True
     return result

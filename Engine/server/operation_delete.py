@@ -233,7 +233,7 @@ def execute_operation_deletion(
     }
 
     if multi_ids:
-        catalog.set_sequences_suspended(multi_ids, True)
+        catalog.set_sequences_suspended(sid, multi_ids, True)
 
     if al:
         result["graph"] = step_delete._delete_graph_nodes(sid, al)
@@ -248,6 +248,7 @@ def execute_operation_deletion(
     catalog_ids = list(dict.fromkeys([*one_step_ids, op_id]))
     catalog_ids = [cid for cid in catalog_ids if cid]
     result["catalog"] = schema_delete.delete_catalog_rows(
+        sid,
         catalog_ids,
         [s["id"] for s in resolution["affected_state"]],
     )

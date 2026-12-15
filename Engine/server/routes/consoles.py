@@ -52,7 +52,12 @@ def get_console(
     console = _console_for_principal(console_id, principal)
     document = console.get("document")
     if isinstance(document, dict):
-        console = {**console, "document": console_service.link_console_document(document)}
+        console = {
+            **console,
+            "document": console_service.link_console_document(
+                str(console.get("space_id") or ""), document
+            ),
+        }
     return console
 
 
@@ -73,7 +78,7 @@ async def consoles_upsert(
     if document is not None and not isinstance(document, dict):
         raise bad_request("document must be an object")
     if isinstance(document, dict):
-        document = console_service.link_console_document(document)
+        document = console_service.link_console_document(space_id, document)
     with value_400_domain_500():
         result = catalog.upsert_console(
             console_id,

@@ -149,8 +149,8 @@ export interface ConnectorApi {
     },
     apiBase?: string
   ): Promise<boolean>;
-  fetchSavedQueries(apiBase?: string): Promise<SavedQueryRow[]>;
-  fetchQueryPackage(id: string, apiBase?: string): Promise<import("./types.js").QueryPackageRow>;
+  fetchSavedQueries(spaceId: string, apiBase?: string): Promise<SavedQueryRow[]>;
+  fetchQueryPackage(id: string, spaceId: string, apiBase?: string): Promise<import("./types.js").QueryPackageRow>;
   previewSequenceParameters(
     opts: {
       spaceId: string;

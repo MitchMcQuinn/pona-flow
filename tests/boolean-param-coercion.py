@@ -85,7 +85,7 @@ REFERENCED = {
 captured: list[dict] = []
 
 
-def _fake_fetch(query_id):
+def _fake_fetch(query_id, space_id):
     return dict(REFERENCED)
 
 

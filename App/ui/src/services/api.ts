@@ -409,8 +409,11 @@ function parseSequenceAttributiveLabel(cypher: string[] | string | undefined): s
   return "";
 }
 
-export async function fetchSequences(): Promise<SequenceSummary[]> {
-  const data = await getJson<QueriesResponse>("/api/queries", "Failed to load sequences");
+export async function fetchSequences(spaceId: string): Promise<SequenceSummary[]> {
+  const data = await getJson<QueriesResponse>(
+    `/api/queries?space_id=${encodeURIComponent(spaceId)}`,
+    "Failed to load sequences"
+  );
   return (data.queries || []).map((query, index) => {
     const kind =
       query.kind === "system" || query.kind === "sequence" || query.kind === "operation"
@@ -479,7 +482,7 @@ export function markOrphanedSequences(
 /** Catalog sequences annotated with whether their entry STEP still exists in this space. */
 export async function fetchNavSequences(spaceId: string): Promise<SequenceSummary[]> {
   const [sequences, stepLabels] = await Promise.all([
-    fetchSequences(),
+    fetchSequences(spaceId),
     fetchStepAttributiveLabels(spaceId).catch(() => null)
   ]);
   return markOrphanedSequences(sequences, stepLabels);
@@ -531,10 +534,14 @@ export interface SequenceReorderItem {
 }
 
 /** Persist the nav-bar drag ordering (sort_order + group_title) for sequences. */
-export async function reorderSequences(items: SequenceReorderItem[]): Promise<void> {
+export async function reorderSequences(
+  spaceId: string,
+  items: SequenceReorderItem[]
+): Promise<void> {
   await postJson<unknown>(
     "/api/queries/reorder",
     {
+      space_id: spaceId,
       items: items.map((item) => ({
         id: item.id,
         group_title: item.groupTitle,
@@ -620,7 +627,10 @@ export async function runSequenceQuery(
   spaceId: string,
   params: Record<string, unknown> = {}
 ): Promise<RunResult | null> {
-  const data = await getJson<QueriesResponse>("/api/queries", "Failed to load sequence query");
+  const data = await getJson<QueriesResponse>(
+    `/api/queries?space_id=${encodeURIComponent(spaceId)}`,
+    "Failed to load sequence query"
+  );
   const query = (data.queries || []).find((entry) => entry.id === sequenceId);
   const cypher = statementsOf(query?.cypher).filter((statement) => statement.trim());
   if (!query || cypher.length === 0) {
@@ -755,7 +765,10 @@ export async function fetchSequenceDefinition(
   spaceId: string
 ): Promise<SequenceDefinition> {
   const [queriesData, stepFlowData] = await Promise.all([
-    getJson<QueriesResponse>("/api/queries", "Failed to load sequence definition"),
+    getJson<QueriesResponse>(
+      `/api/queries?space_id=${encodeURIComponent(spaceId)}`,
+      "Failed to load sequence definition"
+    ),
     getJson<{
       step_graph?: {
         nodes?: Array<{ id?: string; attributive_label?: string; payload?: Record<string, unknown> }>;

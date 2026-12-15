@@ -165,7 +165,7 @@ def resolve_step_deletion(space_id: str, attributive_label: str) -> dict[str, An
 
     # Sequences depend on a STEP when their cypher matches it by attributive_label (as a
     # chained STEP) or references one of the affected relationship-pattern labels.
-    queries = _catalog_queries()
+    queries = _catalog_queries(sid)
     affected_sequences: list[dict[str, str]] = []
     affected_sequence_ids: set[str] = set()
     sequence_entry_labels: set[str] = set()
@@ -193,7 +193,7 @@ def resolve_step_deletion(space_id: str, attributive_label: str) -> dict[str, An
     # State packages that reference an affected sequence id or either form of the step label.
     ref_tokens = affected_sequence_ids | step_keys
     affected_state: list[dict[str, str]] = []
-    for state in _state_rows():
+    for state in _state_rows(sid):
         package = state["package"]
         if any(token and token in package for token in ref_tokens):
             affected_state.append({"id": state["id"], "status": state["status"]})
@@ -280,10 +280,11 @@ def execute_step_deletion(
         sid, resolution["step_node_ids"] + resolution["step_rel_ids"]
     )
     result["catalog"] = delete_catalog_rows(
+        sid,
         resolution["affected_sequence_ids"],
         [s["id"] for s in resolution["affected_state"]],
     )
-    stripped = spaces.remove_attributive_labels_from_all_spaces(resolution["strip_labels"])
-    result["unlinked_labels"] = stripped.get(sid, [])
+    stripped = spaces.remove_space_attributive_labels(sid, resolution["strip_labels"])
+    result["unlinked_labels"] = stripped.get("removed", [])
     result["purged"] = True
     return result

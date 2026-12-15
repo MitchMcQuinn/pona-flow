@@ -114,16 +114,23 @@ async def webhook_run_sequence(
     if not isinstance(params, dict):
         params = {}
     state_id = str(body.get("state_id") or "").strip() or None
+    if catalog.fetch_query_for_compose(seq_id, sid) is None:
+        raise HTTPException(404, "sequence not found")
     auth.require_sequence_run(principal, sid, seq_id)
     # When resuming, make sure the stored package belongs to the named sequence
     # (and the caller may run whatever sequence actually composed it).
-    if state_id and not principal.is_superadmin:
+    if state_id:
         stored = catalog.fetch_state_package(state_id)
+        stored_space = str(
+            (stored or {}).get("package", {}).get("space_id") or ""
+        ).strip()
+        if not stored or stored_space != sid:
+            raise HTTPException(404, "state not found")
         stored_seq = str(
             (stored or {}).get("package", {}).get("sequence_query_id") or ""
         ).strip()
-        if stored_seq and stored_seq != seq_id:
-            auth.require_sequence_run(principal, sid, stored_seq)
+        if stored_seq != seq_id:
+            raise HTTPException(404, "state not found")
     try:
         return await execution_workers.run(
             sequence_service.run_sequence_once,

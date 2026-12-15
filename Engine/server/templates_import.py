@@ -714,6 +714,7 @@ def _execute_statement(space_id: str, stmt: dict[str, Any]) -> None:
         row = stmt.get("row") or {}
         catalog.upsert_queries_catalog_row(
             row["id"],
+            space_id,
             row.get("name") or "",
             row.get("cypher") or [],
             row.get("sqlite") or [],

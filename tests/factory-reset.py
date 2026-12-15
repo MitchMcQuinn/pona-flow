@@ -85,27 +85,27 @@ def build_db() -> Path:
     other_orphan = json.dumps(["RETURN 1"])
     system = json.dumps(["MATCH (n:STEP {attributive_label: 'badge'}) RETURN n"])
     conn.execute(
-        "INSERT INTO queries (id, name, kind, cypher) VALUES (?, ?, 'operation', ?)",
+        "INSERT INTO queries (id, space_id, name, kind, cypher) VALUES (?, 'clinic', ?, 'operation', ?)",
         ("q_badge", "badge count", badge),
     )
     conn.execute(
-        "INSERT INTO queries (id, name, kind, cypher) VALUES (?, ?, 'operation', ?)",
+        "INSERT INTO queries (id, space_id, name, kind, cypher) VALUES (?, 'other', ?, 'operation', ?)",
         ("q_invoice", "invoice count", invoice),
     )
     conn.execute(
-        "INSERT INTO queries (id, name, kind, cypher) VALUES (?, ?, 'operation', ?)",
+        "INSERT INTO queries (id, space_id, name, kind, cypher) VALUES (?, 'clinic', ?, 'operation', ?)",
         ("q_orphan", "orphan", orphan),
     )
     conn.execute(
-        "INSERT INTO queries (id, name, kind, cypher) VALUES (?, ?, 'operation', ?)",
+        "INSERT INTO queries (id, space_id, name, kind, cypher) VALUES (?, 'clinic', ?, 'operation', ?)",
         ("q_ledger", "unlisted ledger", ledger),
     )
     conn.execute(
-        "INSERT INTO queries (id, name, kind, cypher) VALUES (?, ?, 'operation', ?)",
+        "INSERT INTO queries (id, space_id, name, kind, cypher) VALUES (?, 'clinic', ?, 'operation', ?)",
         ("q_blank", "unlabeled", blank),
     )
     conn.execute(
-        "INSERT INTO queries (id, name, kind, cypher) VALUES (?, ?, 'operation', ?)",
+        "INSERT INTO queries (id, space_id, name, kind, cypher) VALUES (?, 'other', ?, 'operation', ?)",
         ("q_other_orphan", "other unlabeled", other_orphan),
     )
     conn.execute(

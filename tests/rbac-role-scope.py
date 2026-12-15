@@ -81,7 +81,7 @@ try:
     conn.execute("INSERT INTO spaces (id, name) VALUES ('other', 'other')")
     conn.commit()
     rbac.ensure_rbac_schema(conn)
-    for uid in ("u_owner", "u_manager", "u_member"):
+    for uid in ("u_owner", "u_manager", "u_member", "u_other"):
         conn.execute(
             "INSERT INTO users (id, clerk_user_id, email) VALUES (?, ?, ?)",
             (uid, f"clerk_{uid}", f"{uid}@example.com"),
@@ -98,6 +98,7 @@ try:
 
     rbac.add_member("demo", "u_owner", is_owner=True, role_id=demo_roles["Admin"])
     rbac.add_member("demo", "u_member", role_id=demo_roles["Member"])
+    rbac.add_member("other", "u_other", role_id=other_roles["Member"])
 
     def member_id(principal_id: str) -> str:
         return next(
@@ -183,6 +184,49 @@ try:
 
     minted = agent_keys.mint_key("demo", "good-agent", role_id=demo_roles["Member"])
     check("mint_key works with a same-space role", minted["token"].startswith("stg_"))
+    other_minted = agent_keys.mint_key(
+        "other", "other-agent", role_id=other_roles["Member"]
+    )
+
+    # --- every ordinary principal is confined to its membership space ---------
+    demo_user = principal("u_member")
+    other_user = principal("u_other")
+    demo_agent = auth.Principal(
+        user_id=minted["principal_id"],
+        clerk_user_id=f"agent:{minted['principal_id']}",
+        email=None,
+        is_instance_admin=False,
+        principal_type="agent",
+    )
+    other_agent = auth.Principal(
+        user_id=other_minted["principal_id"],
+        clerk_user_id=f"agent:{other_minted['principal_id']}",
+        email=None,
+        is_instance_admin=False,
+        principal_type="agent",
+    )
+    for label, actor, own_space, foreign_space in (
+        ("demo user", demo_user, "demo", "other"),
+        ("other user", other_user, "other", "demo"),
+        ("demo service credential", demo_agent, "demo", "other"),
+        ("other service credential", other_agent, "other", "demo"),
+    ):
+        check(
+            f"{label} accesses its own space",
+            not raises_403(
+                lambda actor=actor, own_space=own_space: auth.require_space_access(
+                    actor, own_space
+                )
+            ),
+        )
+        check(
+            f"{label} receives 403 for the other space",
+            raises_403(
+                lambda actor=actor, foreign_space=foreign_space: auth.require_space_access(
+                    actor, foreign_space
+                )
+            ),
+        )
 
     # --- require_space_owner ----------------------------------------------------
     # u_manager: a non-owner member whose role grants manage_space.

@@ -24,6 +24,7 @@ against the correct graph and SQLite file for the selected environment.
 from __future__ import annotations
 
 import json
+import os
 import re
 import sqlite3
 from collections.abc import Iterable, Iterator
@@ -81,11 +82,18 @@ def get_space_row(space_id: str) -> sqlite3.Row:
 
 
 def sqlite_path_for_space(space_id: str) -> Path:
-    """Resolve SQLite file path for a space, falling back to the shared default key."""
+    """Resolve a space's entity mirror to a physically isolated SQLite file.
+
+    An explicit ``<SPACE>_SQLITE_DATABASE_PATH`` remains supported.  Without one,
+    spaces no longer fall back to the catalog ``data.db``; they receive a stable file
+    under ``<data_dir>/spaces``.
+    """
     row = get_space_row(space_id)
-    return config.sqlite_path_for_env_key(
-        row["sqlite_database_path_key"], fallback_key=DEFAULT_SQLITE_DATABASE_PATH_KEY
-    )
+    key = str(row["sqlite_database_path_key"] or "").strip()
+    if key and (os.environ.get(key) or "").strip():
+        return config.sqlite_path_for_env_key(key)
+    safe_id = re.sub(r"[^A-Za-z0-9_.-]", "_", (space_id or "").strip())
+    return config.data_dir() / "spaces" / f"{safe_id}.db"
 
 
 def neo4j_config_for_space(space_id: str) -> dict[str, str]:
@@ -161,9 +169,48 @@ def entities_node_label_column(conn: sqlite3.Connection) -> str:
 
 def connect_sqlite_for_space(space_id: str) -> sqlite3.Connection:
     """Open the per-space SQLite database (not the catalog)."""
-    conn = config.connect_sqlite(sqlite_path_for_space(space_id))
+    path = sqlite_path_for_space(space_id)
+    path.parent.mkdir(parents=True, exist_ok=True)
+    is_new = not path.exists()
+    conn = config.connect_sqlite(path)
     _ensure_entities_schema(conn)
+    if is_new:
+        _migrate_legacy_entities(space_id, conn)
     return conn
+
+
+def _migrate_legacy_entities(
+    space_id: str, destination: sqlite3.Connection
+) -> None:
+    """Copy deterministically-owned rows from the pre-isolation shared ``data.db``."""
+    legacy = config.sqlite_path_for_env_key(DEFAULT_SQLITE_DATABASE_PATH_KEY)
+    if legacy == sqlite_path_for_space(space_id) or not legacy.exists():
+        return
+    labels = set(fetch_space_labels(space_id))
+    if not labels:
+        return
+    source = config.connect_sqlite(legacy)
+    try:
+        if not _entities_table_columns(source):
+            return
+        _ensure_entities_schema(source)
+        source_col = entities_node_label_column(source)
+        dest_col = entities_node_label_column(destination)
+        rows = source.execute(
+            f"SELECT id, {source_col}, common_label, parameters, payload, "
+            "creation_date, modified_date FROM entities"
+        ).fetchall()
+        owned = [row for row in rows if str(row[2] or "").strip() in labels]
+        if owned:
+            destination.executemany(
+                f"INSERT OR IGNORE INTO entities "
+                f"(id, {dest_col}, common_label, parameters, payload, creation_date, modified_date) "
+                "VALUES (?, ?, ?, ?, ?, ?, ?)",
+                [tuple(row) for row in owned],
+            )
+            destination.commit()
+    finally:
+        source.close()
 
 
 def parse_space_labels_column(raw: str | None) -> list[str]:

@@ -78,7 +78,7 @@ _orig_fetch = catalog.fetch_query_for_compose
 
 execution_compose._load_step_entities = lambda space_id: ENTITIES  # type: ignore[assignment]
 execution_compose._load_step_adjacency = lambda space_id, entities=None: ADJACENCY  # type: ignore[assignment]
-catalog.fetch_query_for_compose = lambda qid: SEQUENCES.get((qid or "").strip())  # type: ignore[assignment]
+catalog.fetch_query_for_compose = lambda qid, space_id: SEQUENCES.get((qid or "").strip())  # type: ignore[assignment]
 
 try:
     titled = execution.compose_execution_package("SP", "SEQ_TITLED")

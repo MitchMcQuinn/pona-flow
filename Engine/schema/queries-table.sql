@@ -3,6 +3,8 @@
 
 CREATE TABLE IF NOT EXISTS queries (
     id TEXT PRIMARY KEY NOT NULL,
+    -- Owning authorization boundary. Empty exists only during legacy backfill.
+    space_id TEXT NOT NULL DEFAULT '',
     name TEXT NOT NULL,
     kind TEXT NOT NULL DEFAULT 'user' CHECK (kind IN ('system', 'user', 'operation', 'sequence')),
     operation TEXT NOT NULL DEFAULT 'read' CHECK (operation IN ('create', 'read', 'update', 'delete')),

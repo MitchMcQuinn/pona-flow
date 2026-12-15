@@ -303,45 +303,19 @@ def _query_ids_for_entities(labels: set[str] | None) -> set[str]:
 
 
 def _query_ids_for_space(space_id: str, labels: list[str]) -> list[str]:
-    """Non-system queries removed by resetting ``space_id``.
-
-    The queries table is global. A row is removed when its Cypher names one of
-    this space's attributive labels, a STEP entity of this space points at it,
-    or it is not on any space's label list. A row that only names another
-    space's labels stays. ``kind = system`` rows are the built-in primitives
-    and are never removed here.
-    """
-    names = _label_set(labels)
-    registered = _labels_by_space()
-    others: set[str] = set()
-    for sid, sid_labels in registered.items():
-        if sid != space_id:
-            others |= sid_labels
-    owned_here = _query_ids_for_entities(names)
-    owned_elsewhere = _query_ids_for_entities(others) - owned_here
+    """Non-system catalog rows owned by ``space_id``."""
+    del labels  # ownership is explicit; retained for the historical call signature
     conn = config.connect_sqlite(config.catalog_sqlite_path())
     try:
         if not sqlite_util.table_exists(conn, "queries"):
             return []
-        ids: list[str] = []
-        for row in conn.execute("SELECT id, kind, cypher FROM queries"):
-            if str(row[1] or "") == "system":
-                continue
-            qid = str(row[0])
-            if qid in owned_elsewhere and qid not in owned_here:
-                continue
-            found = {
-                cypher_utils.normalize_attributive_label(match)
-                for match in cypher_utils.ATTR_LABEL_RE.findall(str(row[2] or ""))
-            }
-            found.discard("")
-            if qid in owned_here or (names and found & names):
-                ids.append(qid)
-                continue
-            if found & others:
-                continue
-            ids.append(qid)
-        return ids
+        return [
+            str(row[0])
+            for row in conn.execute(
+                "SELECT id FROM queries WHERE space_id = ? AND kind != 'system'",
+                (space_id,),
+            )
+        ]
     finally:
         conn.close()
 

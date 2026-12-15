@@ -656,7 +656,7 @@ def compose_execution_package(space_id: str, sequence_query_id: str) -> dict[str
     executor has all data without further catalog lookups.
     """
     sid = (space_id or "").strip()
-    seq = catalog.fetch_query_for_compose(sequence_query_id)
+    seq = catalog.fetch_query_for_compose(sequence_query_id, sid)
     if not seq:
         return {"steps": [], "response_parameters": []}
 
@@ -693,7 +693,7 @@ def compose_execution_package(space_id: str, sequence_query_id: str) -> dict[str
         if not qid:
             return None
         if qid not in query_cache:
-            query_cache[qid] = catalog.fetch_query_for_compose(qid)
+            query_cache[qid] = catalog.fetch_query_for_compose(qid, sid)
         return query_cache[qid]
 
     def reject_nested_sequence(query_id: str, label: str) -> None:
@@ -859,7 +859,7 @@ def preview_sequence_parameters(
         if not qid:
             return None
         if qid not in query_cache:
-            query_cache[qid] = catalog.fetch_query_for_compose(qid)
+            query_cache[qid] = catalog.fetch_query_for_compose(qid, space_id)
         return query_cache[qid]
 
     for node_id, entity in walk.steps():
@@ -952,7 +952,7 @@ def enumerate_sequence_operation_ids(space_id: str, sequence_query_id: str) -> s
     """
     sid = (space_id or "").strip()
     root = (sequence_query_id or "").strip()
-    seq = catalog.fetch_query_for_compose(root)
+    seq = catalog.fetch_query_for_compose(root, sid)
     if not seq:
         return set()
 
@@ -969,7 +969,7 @@ def enumerate_sequence_operation_ids(space_id: str, sequence_query_id: str) -> s
         if query_id:
             operation_ids.add(query_id)
             # A step whose operation is itself a sequence expands into this sequence's scope.
-            nested = catalog.fetch_query_for_compose(query_id)
+            nested = catalog.fetch_query_for_compose(query_id, sid)
             if (
                 nested
                 and nested.get("kind") == "sequence"

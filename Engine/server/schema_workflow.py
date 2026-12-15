@@ -123,7 +123,9 @@ def refresh_after_sequence_save(space_id: str, sequence_id: str) -> dict[str, An
     INSTANCE operation, this puts the red flag back. Best-effort.
     """
     try:
-        suspended_ops = list(catalog.fetch_suspended_query_ids("operation"))
+        suspended_ops = list(
+            catalog.fetch_suspended_query_ids(space_id, "operation")
+        )
         released = schema_suspension.flatten_suspension(
             schema_suspension.refresh_suspensions(
                 space_id,

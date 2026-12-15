@@ -123,7 +123,7 @@ export function registerDestructiveTools(server: McpServer, config: McpConfig): 
     async ({ operation_id, confirm_token, space_id }) =>
       guard(async () => {
         const spaceId = resolveSpaceId(config, space_id);
-        const rows = await connector.fetchSavedQueries();
+        const rows = await connector.fetchSavedQueries(spaceId);
         const row = rows.find((candidate) => candidate.id === operation_id);
         if (!row) throw new Error(`No catalog package with id ${operation_id}.`);
 
@@ -195,7 +195,7 @@ export function registerDestructiveTools(server: McpServer, config: McpConfig): 
       guard(async () => {
         const spaceId = resolveSpaceId(config, space_id);
         const [rows, stepNodes] = await Promise.all([
-          connector.fetchSavedQueries(),
+          connector.fetchSavedQueries(spaceId),
           connector.fetchGraphNodesByLabel({ spaceId, nodeLabel: "STEP" }),
         ]);
         const graphLabels = new Map(stepNodes.map((node) => [node.attributive_label, node.id]));

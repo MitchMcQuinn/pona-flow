@@ -860,7 +860,9 @@ def validate_item(
                 raise ValueError("console was not found in this space")
             item["preview"] = {"id": console["id"], "name": console.get("name")}
         elif kind == "delete_sequence":
-            package = catalog.fetch_query_for_compose(str(payload.get("id") or ""))
+            package = catalog.fetch_query_for_compose(
+                str(payload.get("id") or ""), space_id
+            )
             if package is None or str(package.get("kind") or "") != "sequence":
                 raise ValueError("sequence was not found")
             item["preview"] = {
@@ -1049,7 +1051,7 @@ def _apply_one(
         _normalize_console_trigger(payload)
         document = payload.get("document") if isinstance(payload.get("document"), dict) else {}
         document = catalog._normalize_console_document(document)
-        document = console_service.link_console_document(document)
+        document = console_service.link_console_document(space_id, document)
         saved = catalog.upsert_console(
             str(payload.get("id") or ""),
             space_id,

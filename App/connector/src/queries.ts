@@ -31,21 +31,31 @@ export async function generateQueryId(apiBase?: string): Promise<string> {
   }
 }
 
-export async function fetchSavedQueries(apiBase?: string): Promise<SavedQueryRow[]> {
-  const data = await requestJson<{ queries?: SavedQueryRow[] }>("/api/queries", {
+export async function fetchSavedQueries(
+  spaceId: string,
+  apiBase?: string
+): Promise<SavedQueryRow[]> {
+  const data = await requestJson<{ queries?: SavedQueryRow[] }>(
+    `/api/queries?space_id=${encodeURIComponent(spaceId)}`,
+    {
     apiBase,
     errorLabel: "loading queries",
-  });
+    }
+  );
   if (!data || !Array.isArray(data.queries)) throw new Error("Invalid /api/queries response");
   return data.queries;
 }
 
 /** Load one catalog query's full package (cypher/sqlite/parameters + builder_config). */
-export async function fetchQueryPackage(id: string, apiBase?: string): Promise<QueryPackageRow> {
+export async function fetchQueryPackage(
+  id: string,
+  spaceId: string,
+  apiBase?: string
+): Promise<QueryPackageRow> {
   const qid = (id || "").trim();
   if (!qid) throw new Error("query id is required");
   const data = await requestJson<QueryPackageRow>(
-    `/api/queries/${encodeURIComponent(qid)}`,
+    `/api/queries/${encodeURIComponent(qid)}?space_id=${encodeURIComponent(spaceId)}`,
     { apiBase, errorLabel: "loading query package" }
   );
   if (!data || typeof data.id !== "string") throw new Error("Invalid query package response");

@@ -61,7 +61,7 @@ def main() -> None:
 
     print("\n--- read-query result graph per sequence ---")
     for seq in schema_suspension._catalog_sequences():
-        pkg = catalog.fetch_query_package(seq["id"])
+        pkg = catalog.fetch_query_package(seq["id"], space_id)
         cypher = [s for s in (pkg.get("cypher") or []) if isinstance(s, str) and s.strip()]
         print(f"  seq {seq['name']!r}: cypher={cypher}")
         if not cypher:

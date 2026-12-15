@@ -67,7 +67,11 @@ class CypherRecorder:
         self.calls: list[tuple[str, dict[str, Any]]] = []
 
     def __call__(
-        self, space_id: str, cypher: str, params: dict[str, Any] | None = None
+        self,
+        space_id: str,
+        cypher: str,
+        params: dict[str, Any] | None = None,
+        **_kwargs: Any,
     ) -> dict[str, Any]:
         self.calls.append((cypher, dict(params or {})))
         return {"records": [{"c": 2}]}
