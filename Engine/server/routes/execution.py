@@ -256,7 +256,8 @@ def sequence_status(
     """Read one run. A signed-in user or an agent key for the run's space may call it.
 
     Returning a finished result marks it read, so a later purge can drop it once
-    the caller has collected it. Waiting and pending polls do not.
+    the caller has collected it. Waiting and pending polls do not. An error that
+    kept its queue is still retryable, so that poll does not count as a read.
     """
     sid = (state_id or "").strip()
     if not sid:
@@ -273,7 +274,8 @@ def sequence_status(
     progress = row.get("progress") if isinstance(row.get("progress"), dict) else {}
     wait = progress.get("wait") if isinstance((progress or {}).get("wait"), dict) else {}
     stored = row.get("result") if isinstance(row.get("result"), dict) else None
-    if status in ("inactive", "cancelled") and str(row.get("run_start_date") or "").strip():
+    terminal = status in ("inactive", "cancelled") and str(row.get("run_start_date") or "").strip()
+    if terminal and not catalog.state_resume_cursor(row):
         catalog.mark_state_result_read(sid)
     if status in ("inactive", "cancelled") and stored:
         return stored

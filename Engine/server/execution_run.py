@@ -1279,8 +1279,13 @@ def run_execution(
     # client collecting a wait the way the API guide describes) returns the stored
     # result and does not execute again. Only a composed-but-unrun package
     # (inactive, no run_start_date) starts from the entry step. Pending and
-    # waiting rows fall through and may be resumed.
-    if str(row.get("status") or "") == "inactive" and str(row.get("run_start_date") or "").strip():
+    # waiting rows fall through and may be resumed. So does an error that kept
+    # its queue: that state_id is how a crashed step is retried.
+    if (
+        str(row.get("status") or "") == "inactive"
+        and str(row.get("run_start_date") or "").strip()
+        and not catalog.state_resume_cursor(row)
+    ):
         catalog.mark_state_result_read(state_id)
         stored = row.get("result") if isinstance(row.get("result"), dict) else None
         if stored:

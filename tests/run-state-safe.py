@@ -162,6 +162,31 @@ try:
     check("re-sending the finished state_id does not execute again", calls == ["A"])
     check("reading the finished result marks it read", read_flag(state_id) == 1)
 
+    # An error that kept its queue is not finished: the same state_id retries.
+    calls.clear()
+    crashed_id = catalog.insert_state_package(package([plain_step("R")], "SEQ_RETRY"))
+    exploded = {"n": 0}
+
+    def explode_once(space_id: str, step: dict, resolved: dict) -> dict:
+        exploded["n"] += 1
+        if exploded["n"] == 1:
+            raise RuntimeError("simulated crash")
+        return counting_execute(space_id, step, resolved)
+
+    execution_run._execute_step = explode_once  # type: ignore[assignment]
+    try:
+        crashed = execution.run_execution("SP_TEST", crashed_id, params=None)
+        retried = execution.run_execution("SP_TEST", crashed_id, params=None)
+    finally:
+        execution_run._execute_step = counting_execute  # type: ignore[assignment]
+    check(
+        "a crashed step reports the error",
+        crashed.get("status") == "error" and "simulated crash" in str(crashed.get("message") or ""),
+    )
+    check("retrying a crashed state_id finishes the run", retried.get("status") == "inactive")
+    check("the retry executed the step", calls == ["R"])
+    check("the retry did not return the stored error", read_flag(crashed_id) == 0)
+
     # --- one pending run is claimed once ---------------------------------------
     calls.clear()
     pending_pkg = package([plain_step("P")], "SEQ_PENDING")

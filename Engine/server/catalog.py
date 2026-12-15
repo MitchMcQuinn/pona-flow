@@ -633,6 +633,21 @@ def update_state_progress(state_id: str, progress: dict[str, Any] | None) -> Non
         conn.commit()
 
 
+def state_resume_cursor(row: dict[str, Any] | None) -> bool:
+    """True when a failed step left its queue, so the same state_id can be retried.
+
+    A finished run clears ``progress``. A step that raises records an error but
+    keeps the queue (``clear_progress=False``) so the retry reuses work already
+    written, such as a minted id. That row is inactive with a start time, and it
+    is not finished.
+    """
+    progress = (row or {}).get("progress")
+    if not isinstance(progress, dict):
+        return False
+    queue = progress.get("queue")
+    return isinstance(queue, list) and bool(queue)
+
+
 def mark_state_result_read(state_id: str) -> None:
     """Record that a caller has been given this run's finished result.
 
