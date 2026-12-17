@@ -2,6 +2,7 @@
 
 import { collectExistingNodeMatches } from "./existing-nodes.js";
 import { hopSplit, lastNodeVariable, renderPath } from "./path.js";
+import { instanceRelationshipAssignments } from "./relationship.js";
 import { pathAbsentWhereBody, pathElementWhereBody } from "./where.js";
 import type { MatchClause, PathElement } from "../types.js";
 
@@ -98,6 +99,40 @@ function renderPatternClauseLines(
   return [`${matchKeyword} ${patternText}${baseWhere}`, ...optionalLines];
 }
 
+/**
+ * Assignments that follow an INSTANCE link. MERGE matches the relationship type
+ * only; the id is written when the edge is created, and other properties update
+ * the same edge. CREATE (allow duplicates) assigns all of them on the new edge.
+ * ON CREATE SET is not valid after CREATE, and a second ON CREATE SET after a
+ * plain SET is not valid, so every path contributes to one clause of each kind.
+ */
+function instanceLinkWriteSuffix(
+  path: PathElement[],
+  clauseLabel: string,
+  keyword: "MERGE" | "CREATE"
+): string {
+  const onCreate: string[] = [];
+  const assign: string[] = [];
+  path.forEach((el) => {
+    if (el.kind !== "relationship" || !el.relationship) return;
+    const parts = instanceRelationshipAssignments(el.relationship, {
+      variable: el.relationship.variable,
+      clauseLabel,
+      operation: "create",
+    });
+    if (keyword === "MERGE") {
+      onCreate.push(...parts.onCreate);
+      assign.push(...parts.assign);
+    } else {
+      assign.push(...parts.onCreate, ...parts.assign);
+    }
+  });
+  let suffix = "";
+  if (onCreate.length) suffix += ` ON CREATE SET ${onCreate.join(", ")}`;
+  if (assign.length) suffix += ` SET ${assign.join(", ")}`;
+  return suffix;
+}
+
 function renderCreateClauseLines(clause: MatchClause, allowDuplicates: boolean): string[] {
   const clauseLabel = clause.label || "";
   const keyword = allowDuplicates ? "CREATE" : "MERGE";
@@ -107,7 +142,9 @@ function renderCreateClauseLines(clause: MatchClause, allowDuplicates: boolean):
     const path = pattern.path || [];
     const parts = collectExistingNodeMatches(path, clauseLabel, patterns, patternIndex);
     const mergePath = renderPath(path, clauseLabel, "create");
-    if (mergePath) parts.push(`${keyword} ${mergePath}`);
+    if (mergePath) {
+      parts.push(`${keyword} ${mergePath}${instanceLinkWriteSuffix(path, clauseLabel, keyword)}`);
+    }
     if (parts.length) lines.push(parts.join(" "));
   });
   if (!lines.length && !(clause.patterns || []).length) {

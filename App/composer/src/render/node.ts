@@ -25,14 +25,25 @@ export function renderMatchExistingNode(
     (node.labels && node.labels.length ? node.labels.filter(Boolean)[0] : "");
   let s = `MATCH (${variable}`;
   if (label) s += `:${label}`;
-  // Existing graph nodes are keyed by id; attributive_label may differ after UI normalization.
   if (isExistingGraphNode(node)) {
     const id = node.id_binding?.value;
     if (!id) return "";
     // An exact "$name" id is a run-time parameter (target supplied when the
     // sequence runs): emit a bind parameter instead of a quoted literal.
+    // The type goes with that parameter, so an id of a different record matches
+    // nothing. A literal graph id is already one record; the builder may have
+    // normalized its label after the node was stored, so the id stays the key.
     const paramName = exactParameterName(id);
-    s += paramName ? ` { id: $${paramName} }` : ` { id: ${formatLiteral(String(id))} }`;
+    if (!paramName) {
+      s += ` { id: ${formatLiteral(String(id))} }`;
+    } else {
+      const parts = [`id: $${paramName}`];
+      const typeName = String(node.attributive_label || "").trim();
+      const typeParam = exactParameterName(typeName);
+      if (typeParam) parts.push(`attributive_label: $${typeParam}`);
+      else if (typeName) parts.push(`attributive_label: ${formatLiteral(typeName)}`);
+      s += ` { ${parts.join(", ")} }`;
+    }
   } else {
     const propOpts = {
       clauseLabel,

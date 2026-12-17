@@ -207,6 +207,63 @@ def _coerce_declared_boolean_params(
     return out
 
 
+_CYPHER_MATCH = re.compile(r"\bMATCH\b", re.IGNORECASE)
+_CYPHER_RETURN = re.compile(r"\bRETURN\b", re.IGNORECASE)
+_CYPHER_MERGE_OR_CREATE = re.compile(r"\b(?:MERGE|CREATE)\b", re.IGNORECASE)
+
+WRITE_MATCHED_NOTHING = "No record matched, so nothing was written."
+
+
+def update_match_probe(statement: str) -> str | None:
+    """An update with no RETURN cannot tell a hit from a miss.
+
+    Append a count the executor reads and then discards. A statement that
+    already returns rows is left alone; emptiness of those rows is the signal.
+    """
+    text = (statement or "").strip()
+    if not text or not _CYPHER_MATCH.search(text) or _CYPHER_RETURN.search(text):
+        return None
+    return text.rstrip(";") + "\nRETURN count(*) AS _write_matches"
+
+
+def write_matched_nothing(operation: str, statement: str, records: list[Any]) -> bool:
+    """True when a write that must find an existing record returned no row.
+
+    An update that returns rows matched. A link is a create that MATCHes the
+    endpoints and then MERGE/CREATEs the edge; an empty RETURN means an
+    endpoint was not there, so nothing was written. A bare MERGE/CREATE makes
+    its own record and is not a miss. Older updates with no RETURN are probed
+    separately (``update_match_probe``).
+    """
+    text = statement or ""
+    op = (operation or "").strip().lower()
+    if op == "update":
+        expects = bool(_CYPHER_MATCH.search(text))
+    elif op == "create":
+        expects = bool(
+            _CYPHER_MATCH.search(text) and _CYPHER_MERGE_OR_CREATE.search(text)
+        )
+    else:
+        return False
+    if not expects or not _CYPHER_RETURN.search(text):
+        return False
+    return not records
+
+
+def _probe_match_count(records: list[Any]) -> int:
+    if not records or not isinstance(records[0], dict):
+        return 0
+    try:
+        return int(records[0].get("_write_matches"))
+    except (TypeError, ValueError):
+        return 0
+
+
+def _refuse_unmatched_write(resolved: dict[str, Any]) -> None:
+    resolved["ok"] = False
+    raise ValueError(WRITE_MATCHED_NOTHING)
+
+
 def run_catalog_read(space_id: str, query_id: str, params: dict[str, Any] | None = None) -> dict[str, Any]:
     """Run one stored read and return the same final-result shape a sequence uses."""
     response = _execute_query_step(space_id, query_id, dict(params or {}))
@@ -273,13 +330,26 @@ def _execute_query_step(
             resolved.update(updates)
             run_resolved.update(updates)
         graph.refuse_duplicate_instance_keys(space_id, stmt_text, neo_params)
-        result = graph.run_cypher_for_space(space_id, stmt_text, neo_params)
-        records.extend(result.get("records") or [])
+        # An update stores no RETURN, so a hit and a miss both come back empty.
+        # Count the matches, then drop that row so a hit still looks like the
+        # update the caller saved.
+        probe = update_match_probe(stmt_text) if operation == "update" else None
+        ran = probe or stmt_text
+        result = graph.run_cypher_for_space(space_id, ran, neo_params)
+        stmt_records = list(result.get("records") or [])
+        if probe is not None:
+            if _probe_match_count(stmt_records) <= 0:
+                # ``resolved`` may be a coercion copy. The run keeps ``run_resolved``.
+                _refuse_unmatched_write(run_resolved)
+        elif write_matched_nothing(operation, stmt_text, stmt_records):
+            _refuse_unmatched_write(run_resolved)
+        else:
+            records.extend(stmt_records)
         last_graph = result.get("graph")
         counters = (result.get("summary") or {}).get("counters") or {}
         nodes_deleted += int(counters.get("nodes_deleted") or 0)
         relationships_deleted += int(counters.get("relationships_deleted") or 0)
-        if operation == "update" and ":INSTANCE" in stmt_text:
+        if operation == "update" and ":INSTANCE" in ran:
             for m in cypher_utils.ATTR_LABEL_RE.finditer(stmt_text):
                 label = m.group(1).strip()
                 if label:

@@ -5,8 +5,9 @@
  * supplied at run time: the UI stores node_source "existing" with
  * id_binding = { key: "id", value: "$target" } (the attributive_label convention).
  *
- *  1. The existing-node MATCH emits a bind parameter ({ id: $target }), never a
- *     quoted '$target' literal, so the engine can bind the resolved value at run time.
+ *  1. The existing-node MATCH emits a bind parameter ({ id: $target }) plus the
+ *     record type, never a quoted '$target' literal, so the engine can bind the
+ *     resolved value at run time and a different type matches nothing.
  *  2. SQLite entity statements never leak "$target" as a literal id.
  *  3. A concrete existing target still composes a quoted literal id (unchanged).
  *
@@ -108,8 +109,8 @@ function createInstanceQuery(targetId) {
 
   assert.match(
     out.cypher,
-    /MATCH \(target:INSTANCE \{ id: \$target \}\)/,
-    "existing-target MATCH binds the run-time parameter"
+    /MATCH \(target:INSTANCE \{ id: \$target, attributive_label: 'PERSON' \}\)/,
+    "existing-target MATCH binds the run-time parameter and the record type"
   );
   assert.doesNotMatch(
     out.cypher,

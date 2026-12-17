@@ -1,10 +1,10 @@
 /** Cypher relationship segment rendering. */
 
 import { GRAPH_PAYLOAD_LABELS } from "../constants.js";
-import { renderPropertyMap } from "../cypher-keys.js";
+import { renderPropertyAssignment, renderPropertyMap } from "../cypher-keys.js";
 import { relationshipPropertiesForCypher } from "../entity/properties.js";
 import { isEntityReference } from "../entity/predicates.js";
-import type { GraphNodeLabel, RelationshipPattern } from "../types.js";
+import type { GraphNodeLabel, PropertyBinding, RelationshipPattern } from "../types.js";
 
 interface RenderRelOpts {
   variable?: string;
@@ -14,6 +14,64 @@ interface RenderRelOpts {
 
 export function relationshipDirection(rel: RelationshipPattern | null | undefined): "incoming" | "outgoing" {
   return rel && rel.direction === "incoming" ? "incoming" : "outgoing";
+}
+
+function cypherPropertyOpts(options: RenderRelOpts): {
+  clauseLabel?: GraphNodeLabel | string;
+  operation?: string;
+  graphOnly: boolean;
+} {
+  return {
+    clauseLabel: options.clauseLabel,
+    operation: options.operation,
+    graphOnly:
+      options.operation === "create" &&
+      !!options.clauseLabel &&
+      GRAPH_PAYLOAD_LABELS.includes(options.clauseLabel as (typeof GRAPH_PAYLOAD_LABELS)[number]),
+  };
+}
+
+/**
+ * An INSTANCE link is one edge between two records of a relationship type.
+ *
+ * MERGE matches every property inside the pattern, so a second link with a new
+ * quantity (or a newly minted id) would create another edge. The pattern keeps
+ * the type. The id is set only when the edge is created. Every other property
+ * is assigned afterwards, and a value the caller did not send is left as it was.
+ */
+function instanceRelationshipWrite(
+  rel: RelationshipPattern,
+  options: RenderRelOpts
+): { pattern: PropertyBinding[]; onCreate: PropertyBinding[]; assign: PropertyBinding[] } {
+  const all = relationshipPropertiesForCypher(rel, cypherPropertyOpts(options));
+  const variableLength = !!(
+    rel.length &&
+    (rel.length.min !== undefined || rel.length.max !== undefined)
+  );
+  const split =
+    options.clauseLabel === "INSTANCE" &&
+    options.operation === "create" &&
+    !isEntityReference(rel) &&
+    !variableLength;
+  if (!split) return { pattern: all, onCreate: [], assign: [] };
+  return {
+    pattern: all.filter((p) => p.key === "attributive_label"),
+    onCreate: all.filter((p) => p.key === "id"),
+    assign: all.filter((p) => p.key !== "attributive_label" && p.key !== "id"),
+  };
+}
+
+/** SET / ON CREATE SET clauses for one INSTANCE relationship, or empty when it is not a link. */
+export function instanceRelationshipAssignments(
+  rel: RelationshipPattern | null | undefined,
+  opts: RenderRelOpts = {}
+): { onCreate: string[]; assign: string[] } {
+  if (!rel) return { onCreate: [], assign: [] };
+  const variable = (rel.variable || opts.variable || "").trim();
+  if (!variable || isEntityReference(rel)) return { onCreate: [], assign: [] };
+  const write = instanceRelationshipWrite(rel, opts);
+  const line = (property: PropertyBinding) => renderPropertyAssignment(variable, property);
+  return { onCreate: write.onCreate.map(line), assign: write.assign.map(line) };
 }
 
 export function renderRelationship(rel: RelationshipPattern | null | undefined, opts: RenderRelOpts = {}): string {
@@ -27,14 +85,7 @@ export function renderRelationship(rel: RelationshipPattern | null | undefined, 
     return `-[${relVar}]->`;
   }
   const relType = rel.type || "POINTS_TO";
-  const propOpts = {
-    clauseLabel: options.clauseLabel,
-    operation: options.operation,
-    graphOnly:
-      options.operation === "create" &&
-      !!options.clauseLabel &&
-      GRAPH_PAYLOAD_LABELS.includes(options.clauseLabel as (typeof GRAPH_PAYLOAD_LABELS)[number]),
-  };
+  const write = instanceRelationshipWrite(rel, options);
   let mid = "[";
   mid += relVar;
   if (relType) {
@@ -52,7 +103,7 @@ export function renderRelationship(rel: RelationshipPattern | null | undefined, 
       mid += `*${min}..`;
     }
   }
-  mid += renderPropertyMap(relationshipPropertiesForCypher(rel, propOpts));
+  mid += renderPropertyMap(write.pattern);
   mid += "]";
 
   const direction = relationshipDirection(rel);
