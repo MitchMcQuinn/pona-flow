@@ -89,9 +89,11 @@ The transport is **stdio** — Cursor launches the process and speaks MCP over i
 server writes nothing to stdout except protocol frames; diagnostics go to stderr.
 
 **Permissions.** The agent key's role decides what it can do, the same as any other client.
-Authoring specifically requires `create STEP` flow permission, enforced server-side on
-`/api/queries/upsert` and `/api/execute-create` — an agent key that cannot author operations
-gets a `403` rather than a partially applied change.
+The engine accepts that key on the authoring routes. A key minted with the default Member
+role can list and describe its own space. Saving a package requires `create STEP`, enforced
+server-side on `/api/queries/upsert` and `/api/execute-create` — an agent key that cannot
+author operations gets a `403` rather than a partially applied change. The key is a member
+of one space, so another space's tools answer `403`.
 
 ---
 

@@ -31,7 +31,7 @@ router = APIRouter()
 @router.get("/api/queries")
 def queries(
     space_id: str = Query(""),
-    principal: Principal = Depends(auth.current_principal),
+    principal: Principal = Depends(auth.current_principal_or_agent),
 ):
     sid = (space_id or "").strip()
     if not sid:
@@ -47,7 +47,7 @@ def queries(
 
 @router.post("/api/queries/upsert")
 async def queries_upsert(
-    request: Request, principal: Principal = Depends(auth.current_principal)
+    request: Request, principal: Principal = Depends(auth.current_principal_or_agent)
 ):
     body = await json_body(request)
     row_id = str(body.get("id") or "").strip()
@@ -138,7 +138,7 @@ async def queries_upsert(
 def query_package(
     query_id: str,
     space_id: str = Query(""),
-    principal: Principal = Depends(auth.current_principal),
+    principal: Principal = Depends(auth.current_principal_or_agent),
 ):
     """Load one catalog query's full package, including builder_config, so the builder
     can round-trip an operation-backed STEP back into a (locked) edit view."""
@@ -157,7 +157,7 @@ def query_package(
 async def queries_update_description(
     query_id: str,
     request: Request,
-    principal: Principal = Depends(auth.current_principal),
+    principal: Principal = Depends(auth.current_principal_or_agent),
 ):
     """Post-hoc edit of a saved sequence's (or operation's) description only.
 
@@ -176,7 +176,7 @@ async def queries_update_description(
 
 @router.post("/api/sequence/delete")
 async def sequence_delete(
-    request: Request, principal: Principal = Depends(auth.current_principal)
+    request: Request, principal: Principal = Depends(auth.current_principal_or_agent)
 ):
     """Remove a sequence's definition only (its catalog row + composed state packages),
     leaving the underlying STEP nodes/graph intact. This is the "remove from the nav"
@@ -196,7 +196,7 @@ async def sequence_delete(
 
 @router.post("/api/operation/delete/preview")
 async def operation_delete_preview(
-    request: Request, principal: Principal = Depends(auth.current_principal)
+    request: Request, principal: Principal = Depends(auth.current_principal_or_agent)
 ):
     """Dry-run: delete the operation + one-step wrap, suspend multi-step dependents."""
     body = await json_body(request)
@@ -214,7 +214,7 @@ async def operation_delete_preview(
 
 @router.post("/api/operation/delete")
 async def operation_delete_execute(
-    request: Request, principal: Principal = Depends(auth.current_principal)
+    request: Request, principal: Principal = Depends(auth.current_principal_or_agent)
 ):
     """Delete the operation, wrap STEP, and one-step sequences; suspend multi-step dependents."""
     body = await json_body(request)
@@ -248,7 +248,7 @@ async def queries_reorder(
 
 
 @router.get("/api/generate-id")
-def generate_id(_p: Principal = Depends(auth.current_principal)):
+def generate_id(_p: Principal = Depends(auth.current_principal_or_agent)):
     try:
         return {"id": config.generate_entity_id()}
     except (ImportError, OSError) as e:

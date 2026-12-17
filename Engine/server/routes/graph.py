@@ -30,7 +30,7 @@ def attributive_label_exists(
     node_label: str = Query(""),
     attributive_label: str = Query(""),
     exclude_id: str | None = Query(None),
-    principal: Principal = Depends(auth.current_principal),
+    principal: Principal = Depends(auth.current_principal_or_agent),
 ):
     sid = require_space(principal, space_id)
     al = (attributive_label or "").strip()
@@ -55,7 +55,7 @@ def attributive_label_exists(
 def graph_id_exists(
     space_id: str = Query(""),
     id: str = Query(""),
-    principal: Principal = Depends(auth.current_principal),
+    principal: Principal = Depends(auth.current_principal_or_agent),
 ):
     sid = require_space(principal, space_id)
     entity_id = (id or "").strip()
@@ -74,7 +74,7 @@ def graph_nodes_by_label(
     space_id: str = Query(""),
     node_label: str = Query(""),
     attributive_label: str = Query(""),
-    principal: Principal = Depends(auth.current_principal),
+    principal: Principal = Depends(auth.current_principal_or_agent),
 ):
     sid = require_space(principal, space_id)
     nl = (node_label or "").strip()
@@ -98,7 +98,7 @@ def graph_nodes_by_label(
 def graph_step_wrap_entity_id(
     space_id: str = Query(""),
     operation_id: str = Query(""),
-    principal: Principal = Depends(auth.current_principal),
+    principal: Principal = Depends(auth.current_principal_or_agent),
 ):
     sid = require_space(principal, space_id)
     op_id = (operation_id or "").strip()
@@ -115,7 +115,7 @@ def graph_step_wrap_entity_id(
 @router.get("/api/graph/relationships-by-label")
 def graph_relationships_by_label(
     space_id: str = Query(""),
-    principal: Principal = Depends(auth.current_principal),
+    principal: Principal = Depends(auth.current_principal_or_agent),
 ):
     sid = require_space(principal, space_id)
     try:
@@ -129,7 +129,7 @@ def graph_relationships_by_label(
 @router.get("/api/graph/step-relationships")
 def graph_step_relationships(
     space_id: str = Query(""),
-    principal: Principal = Depends(auth.current_principal),
+    principal: Principal = Depends(auth.current_principal_or_agent),
 ):
     sid = require_read(principal, space_id, "STEP")
     try:
@@ -143,7 +143,7 @@ def graph_step_relationships(
 @router.get("/api/graph/schema-relationships")
 def graph_schema_relationships(
     space_id: str = Query(""),
-    principal: Principal = Depends(auth.current_principal),
+    principal: Principal = Depends(auth.current_principal_or_agent),
 ):
     sid = require_read(principal, space_id, "SCHEMA")
     try:
@@ -158,7 +158,7 @@ def graph_schema_relationships(
 def graph_step_flow(
     space_id: str = Query(""),
     query_id: str = Query(""),
-    principal: Principal = Depends(auth.current_principal),
+    principal: Principal = Depends(auth.current_principal_or_agent),
 ):
     sid = require_read(principal, space_id, "STEP")
     qid = (query_id or "").strip() or None
@@ -189,7 +189,7 @@ def graph_step_flow(
 def graph_step_outgoing(
     space_id: str = Query(""),
     attributive_label: str = Query(""),
-    principal: Principal = Depends(auth.current_principal),
+    principal: Principal = Depends(auth.current_principal_or_agent),
 ):
     sid = require_read(principal, space_id, "STEP")
     al = (attributive_label or "").strip()
@@ -209,7 +209,7 @@ def graph_property_keys(
     entity_label: str = Query(""),
     entity_role: str = Query("node"),
     attributive_label: str = Query(""),
-    principal: Principal = Depends(auth.current_principal),
+    principal: Principal = Depends(auth.current_principal_or_agent),
 ):
     sid = require_read(principal, space_id, "INSTANCE")
     el = (entity_label or "").strip()
@@ -240,7 +240,7 @@ def graph_property_values(
     entity_role: str = Query("node"),
     attributive_label: str = Query(""),
     property_key: str = Query(""),
-    principal: Principal = Depends(auth.current_principal),
+    principal: Principal = Depends(auth.current_principal_or_agent),
 ):
     sid = require_read(principal, space_id, "INSTANCE")
     el = (entity_label or "").strip()
@@ -273,7 +273,7 @@ def instance_property_exists(
     property_key: str = Query(""),
     value: str = Query(""),
     exclude_id: str | None = Query(None),
-    principal: Principal = Depends(auth.current_principal),
+    principal: Principal = Depends(auth.current_principal_or_agent),
 ):
     sid = require_read(principal, space_id, "INSTANCE")
     al = (attributive_label or "").strip()
@@ -299,7 +299,7 @@ def instance_property_exists(
 def schema_definition(
     space_id: str = Query(""),
     attributive_label: str = Query(""),
-    principal: Principal = Depends(auth.current_principal),
+    principal: Principal = Depends(auth.current_principal_or_agent),
 ):
     sid = require_read(principal, space_id, "SCHEMA")
     al = (attributive_label or "").strip()
@@ -318,7 +318,7 @@ def schema_outgoing(
     space_id: str = Query(""),
     attributive_label: str = Query(""),
     include_incoming: bool = Query(False),
-    principal: Principal = Depends(auth.current_principal),
+    principal: Principal = Depends(auth.current_principal_or_agent),
 ):
     sid = require_read(principal, space_id, "SCHEMA")
     al = (attributive_label or "").strip()
@@ -336,7 +336,7 @@ def schema_outgoing(
 def schema_affected_operations(
     space_id: str = Query(""),
     attributive_label: str = Query(""),
-    principal: Principal = Depends(auth.current_principal),
+    principal: Principal = Depends(auth.current_principal_or_agent),
 ):
     sid = require_read(principal, space_id, "SCHEMA")
     al = (attributive_label or "").strip()

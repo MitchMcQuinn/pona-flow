@@ -14,8 +14,9 @@ See ``Docs/DEPLOYMENT.md``:
     * ``clerk``: clients send a Clerk session JWT as ``Authorization: Bearer <token>``.
       We verify it against Clerk's JWKS (signature + expiry), then map the Clerk user
       (``sub``) to a local ``users`` row.
-  Agents (sequence webhooks, the MCP gateway) authenticate in either mode with a
-  per-space ``stg_`` API key (see ``agent_keys.py``) resolved to an agent principal.
+  Agents (sequence webhooks, the runtime MCP gateway, and the authoring routes)
+  authenticate in either mode with a per-space ``stg_`` API key (see ``agent_keys.py``)
+  resolved to an agent principal. The key's role still decides each call.
 - **Authorization** is the hybrid RBAC layer in ``rbac.py``: space membership with
   per-space roles, flow permissions (``<operation>:<element>``), per-sequence run
   allowlists, and a ``manage_space`` capability. Space owners and instance admins get
@@ -31,7 +32,8 @@ Exposed FastAPI dependencies
 ----------------------------
 - ``current_principal`` — verifies the token, resolves/creates the local user, returns a
   ``Principal``. Use on every authenticated route.
-- ``current_principal_or_agent`` — accepts an agent key OR a Clerk JWT (webhook routes).
+- ``current_principal_or_agent`` — accepts an agent key or a human session. Used by
+  sequence webhooks, run status, and the authoring routes the authoring MCP calls.
 - ``require_instance_admin`` — like above but 403s unless the user is an instance admin.
 
 Helpers used inside route handlers (after ``space_id`` is known):
@@ -627,12 +629,12 @@ def _principal_from_agent_key(token: str) -> Principal | None:
 
 
 async def current_principal_or_agent(request: Request) -> Principal:
-    """Authenticate either an agent API key OR a Clerk JWT.
+    """Authenticate either an agent API key or a human session.
 
-    Agents (sequence webhooks, future MCP server) present an ``stg_`` token via the
-    ``X-Pona-Flow-Key`` header or as a Bearer token; the resolved agent principal is
-    authorized through the same space-membership/RBAC path as a human. Anything else
-    falls back to the standard Clerk verification used by the UI.
+    Agents present an ``stg_`` token via the ``X-Pona-Flow-Key`` header or as a Bearer
+    token. The resolved agent principal is a member of one space and is authorized
+    through the same membership and flow checks as a human. A request with no agent
+    token falls back to the human session (local ``pfs_`` token or a Clerk JWT).
     """
     token = _agent_token_from_request(request)
     if token:

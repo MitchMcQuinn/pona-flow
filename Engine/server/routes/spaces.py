@@ -21,7 +21,7 @@ router = APIRouter()
 
 
 @router.get("/api/spaces")
-def list_spaces(principal: Principal = Depends(auth.current_principal)):
+def list_spaces(principal: Principal = Depends(auth.current_principal_or_agent)):
     with domain_500():
         space_list = spaces.fetch_spaces()
     if not principal.is_instance_admin:
@@ -139,7 +139,7 @@ def space_record(
 
 @router.get("/api/space/connections")
 def space_connections(
-    space_id: str = Query(...), principal: Principal = Depends(auth.current_principal)
+    space_id: str = Query(...), principal: Principal = Depends(auth.current_principal_or_agent)
 ):
     sid = require_query_space_id(space_id)
     auth.require_space_access(principal, sid)
@@ -149,7 +149,7 @@ def space_connections(
 
 @router.get("/api/space/labels")
 def space_labels(
-    space_id: str = Query(...), principal: Principal = Depends(auth.current_principal)
+    space_id: str = Query(...), principal: Principal = Depends(auth.current_principal_or_agent)
 ):
     sid = require_query_space_id(space_id)
     auth.require_space_access(principal, sid)
@@ -159,7 +159,7 @@ def space_labels(
 
 @router.get("/api/space/groups")
 def space_groups(
-    space_id: str = Query(...), principal: Principal = Depends(auth.current_principal)
+    space_id: str = Query(...), principal: Principal = Depends(auth.current_principal_or_agent)
 ):
     sid = require_query_space_id(space_id)
     auth.require_space_access(principal, sid)
