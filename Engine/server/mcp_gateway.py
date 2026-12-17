@@ -104,7 +104,13 @@ def build_input_schema(parameters: list[dict[str, Any]]) -> dict[str, Any]:
         if not name:
             continue
         value_type = str(p.get("value_type") or "string")
-        prop: dict[str, Any] = {"type": _VALUE_TYPE_TO_JSON.get(value_type, "string")}
+        # A stored "string" still accepts the numbers and booleans a form or an agent
+        # sends. The executor coerces them. Number, integer, and boolean stay exact
+        # so a wrong JSON type is refused at the tool door.
+        json_type: Any = _VALUE_TYPE_TO_JSON.get(value_type, "string")
+        if value_type == "string":
+            json_type = ["string", "number", "boolean"]
+        prop: dict[str, Any] = {"type": json_type}
         hint = "pauses for input" if p.get("is_required") else "optional"
         fmt = str(p.get("format") or "").strip()
         # radio/checkbox constrain the agent to the configured options. radio -> one enum
@@ -145,7 +151,7 @@ def build_input_schema(parameters: list[dict[str, Any]]) -> dict[str, Any]:
             "back (with the requested parameters) to continue a paused run."
         ),
     }
-    return {"type": "object", "properties": properties}
+    return {"type": "object", "properties": properties, "additionalProperties": False}
 
 
 def _allowed_to_run(principal: Principal, space_id: str, sequence_id: str) -> bool:

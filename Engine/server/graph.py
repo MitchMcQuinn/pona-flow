@@ -1458,6 +1458,59 @@ def list_schema_property_keys_from_entities(
     return sorted(keys, key=lambda k: k.lower())
 
 
+def schema_property_contracts(
+    space_id: str, attributive_label: str
+) -> dict[str, dict[str, Any]]:
+    """SCHEMA property contracts from the space's SQLite entities.
+
+    No Neo4j lookup. A missing schema is an empty map, and the write proceeds
+    without a type check rather than failing the run.
+    """
+    al = (attributive_label or "").strip()
+    sid = (space_id or "").strip()
+    if not al or not sid:
+        return {}
+    try:
+        conn = spaces.connect_sqlite_for_space(sid)
+    except Exception:
+        return {}
+    try:
+        node_label_col = spaces.entities_node_label_column(conn)
+        cur = conn.execute(
+            f"SELECT payload FROM entities WHERE {node_label_col} = 'SCHEMA' "
+            "AND common_label = ? ORDER BY id",
+            (al,),
+        )
+        rows = cur.fetchall()
+    except Exception:
+        return {}
+    finally:
+        try:
+            conn.close()
+        except Exception:
+            pass
+    if not rows:
+        return {}
+    raw = rows[0][0]
+    if isinstance(raw, (bytes, bytearray)):
+        raw = raw.decode("utf-8")
+    text = str(raw or "").strip()
+    if not text:
+        return {}
+    try:
+        payload = json.loads(text)
+    except json.JSONDecodeError:
+        return {}
+    if not isinstance(payload, dict):
+        return {}
+    out: dict[str, dict[str, Any]] = {}
+    for entry in _schemata_from_payload(payload):
+        key = str(entry.get("key") or "").strip()
+        if key:
+            out[key] = entry
+    return out
+
+
 def list_entity_property_keys(
     space_id: str,
     entity_label: str,

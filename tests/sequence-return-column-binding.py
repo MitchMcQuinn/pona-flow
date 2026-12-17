@@ -38,14 +38,18 @@ def check(name: str, condition: bool) -> None:
         failures.append(name)
 
 
-def _query_step(step_id: str, transitions: list[dict] | None = None) -> dict:
+def _query_step(
+    step_id: str,
+    transitions: list[dict] | None = None,
+    parameters: list[dict] | None = None,
+) -> dict:
     return {
         "id": step_id,
         "query_id": f"query-{step_id}",
         "endpoint": "",
         "headers": {},
         "body": {},
-        "parameters": [],
+        "parameters": parameters or [],
         "next": transitions or [],
     }
 
@@ -153,6 +157,7 @@ def _package(response_parameters: list[dict] | None = None) -> dict:
                         "condition_expected": False,
                     }
                 ],
+                CALLER_FIELDS,
             ),
             _query_step(CREATE_STEP),
         ],
@@ -178,6 +183,10 @@ config.catalog_sqlite_path = lambda: tmp_db  # type: ignore[assignment]
 execution_run._execute_step = _fake_execute_step  # type: ignore[assignment]
 
 CALLER_PARAMS = {"notebookId": "NB1", "entitySchemaId": "ES1", "isReadOnly": "false"}
+CALLER_FIELDS = [
+    {"name": name, "is_required": False, "value_type": "string"}
+    for name in CALLER_PARAMS
+]
 
 try:
     # No existing connection -> the create step runs.

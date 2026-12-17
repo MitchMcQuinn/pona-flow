@@ -268,11 +268,14 @@ for left, operator, right, expected in CASES:
         f"compare({left!r} {operator} {right!r}) is {expected}",
         execution_loop.compare(left, operator, right) is expected,
     )
-check(
-    "an unresolved for_while parameter ends the loop",
-    execution_loop.condition_holds({"parameter": "flag", "operator": "=", "value": "true"}, {})
-    is False,
-)
+unresolved_loop = False
+try:
+    execution_loop.condition_holds(
+        {"parameter": "flag", "operator": "=", "value": "true"}, {}
+    )
+except ValueError as exc:
+    unresolved_loop = "flag has no value yet" in str(exc)
+check("an unresolved for_while parameter is refused", unresolved_loop)
 
 
 # --- end-to-end runs --------------------------------------------------------

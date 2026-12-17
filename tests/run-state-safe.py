@@ -77,7 +77,9 @@ def wait_step(step_id: str, event_id: str, target: str) -> dict:
         "kind": "wait",
         "query_id": "",
         "endpoint": "",
-        "parameters": [],
+        "parameters": [
+            {"name": "post", "is_required": False, "value_type": "string"},
+        ],
         "wait_mode": "event",
         "event_id": event_id,
         "next": [{"id": target, "condition_parameter": ""}],
@@ -149,7 +151,7 @@ try:
     first = execution.run_execution(
         "SP_TEST",
         catalog.insert_state_package(package([plain_step("A")], "SEQ_ONCE")),
-        params={"title": "once"},
+        params=None,
     )
     state_id = str(first.get("state_id") or "")
     check("first run finishes", first.get("status") == "inactive" and bool(state_id))
@@ -189,7 +191,11 @@ try:
 
     # --- one pending run is claimed once ---------------------------------------
     calls.clear()
-    pending_pkg = package([plain_step("P")], "SEQ_PENDING")
+    pending_step = plain_step("P")
+    pending_step["parameters"] = [
+        {"name": "sku", "is_required": False, "value_type": "string"},
+    ]
+    pending_pkg = package([pending_step], "SEQ_PENDING")
     pending_id = catalog.insert_state_package(
         pending_pkg, status="pending", run_start_date="2026-01-01T00:00:00"
     )

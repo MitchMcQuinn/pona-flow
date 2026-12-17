@@ -6,9 +6,10 @@ from a two-level group of comparisons, and writes that boolean plus any matching
 assignment literals back into the same map. It does not query the graph and it
 does not read credentials.
 
-Missing ``$`` references compare as empty: the statement is false, except
-``IS EMPTY``, which is true. A missing name, a missing group, or a bad
-assignment fails the run instead of writing false.
+A missing ``$`` reference is refused (the statement does not take the false
+branch), except ``IS EMPTY``, which is true, and ``EXISTS``, which is false.
+An ordered comparison refuses a value that is not a number. A missing name,
+a missing group, or a bad assignment fails the run instead of writing false.
 
 Collision policy applies to the evaluation name and then to each matching
 assignment, in that order:
@@ -108,7 +109,13 @@ def _is_empty(value: Any) -> bool:
 
 
 def statement_holds(statement: dict[str, Any], resolved: dict[str, Any]) -> bool:
-    """True when one comparison holds. A missing reference is false, except IS EMPTY."""
+    """True when one comparison holds.
+
+    A missing reference is refused, except IS EMPTY (true) and EXISTS (false).
+    An ordered comparison refuses a side that is not a number.
+    """
+    from . import execution_contract
+
     if not isinstance(statement, dict):
         raise ValueError("Operation statement must be an object.")
     if "x" not in statement:
@@ -123,7 +130,15 @@ def statement_holds(statement: dict[str, Any], resolved: dict[str, Any]) -> bool
         raise ValueError("Operation statement needs a Y value.")
     right, right_missing = resolve_operand(statement.get("y"), resolved)
     if left_missing or right_missing:
-        return False
+        raw = statement.get("x") if left_missing else statement.get("y")
+        raise execution_contract.ContractError(
+            f"{execution_contract.ref_label(raw)} has no value."
+        )
+    if operator in ("<", "<=", ">", ">="):
+        label = execution_contract.ref_label(statement.get("x"))
+        if label == "value":
+            label = execution_contract.ref_label(statement.get("y"))
+        execution_contract.ensure_ordered(left, right, label)
     if operator == "REGEX":
         try:
             pattern = "" if right is None else str(right)

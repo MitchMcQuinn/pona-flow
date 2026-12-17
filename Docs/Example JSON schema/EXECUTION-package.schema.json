@@ -16,6 +16,10 @@
             "minLength": 1,
             "description": "Parameter name without the leading $."
           },
+          "description": {
+            "type": "string",
+            "description": "Author-written explanation shown to the caller and in the tool schema."
+          },
           "is_required": {
             "type": "boolean",
             "description": "Whether this parameter must be supplied before the step runs."

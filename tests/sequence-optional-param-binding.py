@@ -7,15 +7,12 @@ A query step's stored Cypher still references it (e.g. ``DO_DATE: $actionDoDate`
 in CREATE_ACTION's MERGE), and Neo4j rejects a statement with an unbound
 parameter — so leaving an optional date blank failed the whole run.
 
-The executor must now, for query steps only:
-
-  - bind blank optional parameters to "" (not null: MERGE refuses null
-    property values) so every ``$name`` in the Cypher is bound;
-  - let caller-supplied values and author defaults win over the "" fill;
-  - leave required parameters alone (blank required still pauses the run);
-  - leave response-bound parameters alone (upstream steps populate those);
-  - not fill parameters on code/endpoint steps, which deliberately leave
-    unknown ``$name`` tokens untouched.
+A field the caller did not send is left unset on the run. The Cypher writer
+binds ``""`` only in the Neo4j parameter map for a name the statement still
+references, so a blank optional is not stored and is not written onto a node.
+Caller-supplied values and author defaults still win. A blank required
+parameter still pauses the run. Response-bound names and endpoint steps stay
+unset until something actually produces them.
 
 ``_execute_step`` is monkeypatched to capture the resolved dict per step, so
 the run touches neither Neo4j nor any HTTP endpoint. The catalog points at a
@@ -121,13 +118,13 @@ try:
     check("run with blank optional dates completes", result.get("status") == "inactive")
 
     query_resolved = snapshots.get("create_action") or {}
-    check("blank optional actionDoDate is bound as empty string",
-          query_resolved.get("actionDoDate") == "")
-    check("blank optional actionDueDate is bound as empty string",
-          query_resolved.get("actionDueDate") == "")
+    check("blank optional actionDoDate is left unset",
+          "actionDoDate" not in query_resolved)
+    check("blank optional actionDueDate is left unset",
+          "actionDueDate" not in query_resolved)
     check("caller-supplied required value is untouched",
           query_resolved.get("actionName") == "Test action")
-    check("author default wins over the empty-string fill",
+    check("author default is still applied",
           query_resolved.get("actionIsComplete") == "false")
     check("response-bound parameter is not filled with empty string",
           "createdId" not in query_resolved)
@@ -144,7 +141,7 @@ try:
         status="inactive", run_start_date=None,
     )
     execution.run_execution("SP_TEST", state_id2, params={"actionDoDate": "2026-08-01"})
-    check("caller-supplied optional value wins over the empty-string fill",
+    check("caller-supplied optional value is kept",
           (snapshots.get("create_action") or {}).get("actionDoDate") == "2026-08-01")
 
     # --- blank required parameter still pauses the run -------------------------

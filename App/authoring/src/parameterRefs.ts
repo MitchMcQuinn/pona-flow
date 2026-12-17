@@ -1,7 +1,18 @@
 import { vectorKParameterName, vectorTextParameterName } from "@pona-flow/composer";
 import { newSchematicProperties } from "./defaults.js";
 import { PARAMETER_NAME_RE, STEP_BODY_PARAM_REF_RE } from "./stepBodyParams.js";
-import type { Parameter, PropertyBinding, QueryObject, ValueType, WhereItem } from "./types.js";
+import type {
+  OperationEvaluation,
+  Parameter,
+  PropertyBinding,
+  QueryObject,
+  ValueType,
+  WhereItem
+} from "./types.js";
+
+const DECISION_INPUT_DESCRIPTION = "Read by a decision step.";
+const ORDERED_OPS = new Set(["<", "<=", ">", ">="]);
+const EQUALITY_OPS = new Set(["=", "<>"]);
 
 const PARAM_REF_RE = STEP_BODY_PARAM_REF_RE;
 const PARAM_REF_EXACT_RE = /^\$(?![0-9])(?!\{[0-9]+\})[A-Za-z_][A-Za-z0-9_]*$/;
@@ -16,6 +27,47 @@ function addRefsFromText(raw: string, refs: Set<string>): void {
     const name = (match[0] ?? "").slice(1);
     if (PARAMETER_NAME_RE.test(name)) refs.add(name);
   }
+}
+
+/** Bare `$name` a decision reads. `$name.field` and `$secret` are not inputs. */
+function bareDecisionOperand(raw: unknown): string | null {
+  if (typeof raw !== "string") return null;
+  const text = raw.trim();
+  if (!text.startsWith("$") || text.slice(1).includes(".")) return null;
+  const body = text.slice(1);
+  if (!body || /^secret(?:\.|$)/i.test(body)) return null;
+  return PARAMETER_NAME_RE.test(body) ? body : null;
+}
+
+function inferredDecisionType(operator: string, other: unknown): ValueType {
+  const op = operator.trim().toUpperCase();
+  if (ORDERED_OPS.has(op) && typeof other === "number" && Number.isFinite(other)) return "number";
+  if (EQUALITY_OPS.has(op) && typeof other === "boolean") return "boolean";
+  return "string";
+}
+
+function decisionInputTypes(evaluation: OperationEvaluation | null | undefined): Map<string, ValueType> {
+  const types = new Map<string, ValueType>();
+  for (const group of evaluation?.groups ?? []) {
+    for (const statement of group.statements ?? []) {
+      const operator = String(statement.operator ?? "");
+      const unary = operator.trim().toUpperCase() === "EXISTS" || operator.trim().toUpperCase() === "IS EMPTY";
+      const sides: Array<[unknown, unknown]> = [[statement.x, statement.y]];
+      if (!unary) sides.push([statement.y, statement.x]);
+      for (const [side, other] of sides) {
+        const name = bareDecisionOperand(side);
+        if (!name) continue;
+        const inferred = inferredDecisionType(operator, other);
+        const current = types.get(name);
+        if (!current || (current === "string" && inferred !== "string")) types.set(name, inferred);
+      }
+    }
+  }
+  return types;
+}
+
+function decisionInputNames(evaluation: OperationEvaluation | null | undefined): string[] {
+  return Array.from(decisionInputTypes(evaluation).keys());
 }
 
 /** Returns parameter name when raw is exactly "$name", else null. */
@@ -73,7 +125,11 @@ export function collectReferencedParameterNames(query: QueryObject): string[] {
               addRefsFromText(String(el.node.sequencial_properties.wait_duration_seconds ?? ""), refs);
               addRefsFromText(String(el.node.sequencial_properties.wait_until ?? ""), refs);
             } else if (el.node.sequencial_properties?.step_type === "operation") {
-              // Operation $operands read the current run. They are not inputs of this step.
+              // A bare $name no earlier step sets is an input of this step.
+              // $name.field still reads an object already in the run.
+              for (const name of decisionInputNames(el.node.sequencial_properties.operation_evaluation)) {
+                refs.add(name);
+              }
             } else {
               addRefsFromText(String(el.node.sequencial_properties?.timeout_seconds ?? ""), refs);
               addRefsFromText(String(el.node.sequencial_properties?.backoff_seconds ?? ""), refs);
@@ -335,6 +391,34 @@ export function collectParameterOriginMeta(query: QueryObject): Map<string, Para
     });
   }
 
+  // Decision inputs. A saved origin (a SCHEMA property, a count) wins. An ordered
+  // comparison with a number, or equality with a boolean, pins the type.
+  for (const clause of query.match ?? []) {
+    for (const pattern of clause.patterns ?? []) {
+      for (const el of pattern.path ?? []) {
+        if (el.kind !== "node" || el.node.sequencial_properties?.step_type !== "operation") continue;
+        const inferred = decisionInputTypes(el.node.sequencial_properties.operation_evaluation);
+        inferred.forEach((valueType, name) => {
+          if (out.has(name)) return;
+          const existing = (query.parameters ?? []).find(
+            (param) => String(param.name ?? "").trim() === name
+          );
+          // A type the author already chose stays. The comparison still requires a value.
+          if (existing?.schematic_properties?.value_type) {
+            out.set(name, { format: undefined, is_required: true, locked: false });
+            return;
+          }
+          out.set(name, {
+            value_type: valueType,
+            format: valueType === "string" ? "any" : undefined,
+            is_required: true,
+            locked: true
+          });
+        });
+      }
+    }
+  }
+
   return out;
 }
 
@@ -371,8 +455,24 @@ export function syncParametersFromReferences(query: QueryObject): QueryObject {
 
   const existingByName = new Map((query.parameters ?? []).map((p) => [String(p.name ?? "").trim(), p]));
   const referenced = new Set(refs);
+  const decisionNames = new Set<string>();
+  for (const clause of query.match ?? []) {
+    for (const pattern of clause.patterns ?? []) {
+      for (const el of pattern.path ?? []) {
+        if (el.kind !== "node" || el.node.sequencial_properties?.step_type !== "operation") continue;
+        for (const name of decisionInputNames(el.node.sequencial_properties.operation_evaluation)) {
+          decisionNames.add(name);
+        }
+      }
+    }
+  }
+
   const next: Parameter[] = refs.map((name) => {
-    const base = normalizeParameterForUi(name, existingByName.get(name));
+    const normalized = normalizeParameterForUi(name, existingByName.get(name));
+    const base =
+      decisionNames.has(name) && !String(normalized.description ?? "").trim()
+        ? { ...normalized, description: DECISION_INPUT_DESCRIPTION }
+        : normalized;
     const meta = originMeta.get(name);
     if (!meta) return base;
     // When the origin forces a value_type, pin value_type/format/data_type; otherwise
