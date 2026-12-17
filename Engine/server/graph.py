@@ -1511,6 +1511,31 @@ def schema_property_contracts(
     return out
 
 
+def refuse_duplicate_instance_keys(
+    space_id: str, statement: str, params: dict[str, Any] | None = None
+) -> None:
+    """Refuse a write that would store a second domain key on this type.
+
+    The schema payload is the source of the ``is_key`` flag. A UID key is
+    minted per run and is not checked, so a retry can merge the same id.
+    A domain key (sku, email) must be present, and a value another instance
+    of that type already holds is refused.
+    """
+    from . import execution_contract
+
+    def taken(label: str, key: str, value: Any, exclude_id: str | None = None) -> bool:
+        return instance_property_exists(
+            space_id, label, key, value, exclude_id=exclude_id
+        )
+
+    execution_contract.assert_unique_writes(
+        statement,
+        dict(params or {}),
+        lambda label: schema_property_contracts(space_id, label),
+        taken,
+    )
+
+
 def list_entity_property_keys(
     space_id: str,
     entity_label: str,

@@ -270,6 +270,7 @@ def _execute_query_step(
         if updates:
             resolved.update(updates)
             run_resolved.update(updates)
+        graph.refuse_duplicate_instance_keys(space_id, stmt_text, neo_params)
         result = graph.run_cypher_for_space(space_id, stmt_text, neo_params)
         records.extend(result.get("records") or [])
         last_graph = result.get("graph")

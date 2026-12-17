@@ -225,11 +225,13 @@ function bindingToSchemaEntry(binding: PropertyBinding): SchemaPropertySchemaEnt
   const name = normalizeSchemaPropertyKey((binding.key ?? "").trim());
   if (!sp || !name) return null;
   const value_type = toValueType(sp.value_type);
+  // The author's uniqueness flag. The schema form also forces a key to be required.
+  const isKey = Boolean(sp.is_key);
   const entry: SchemaPropertySchemaEntry = {
     name,
     value_type,
-    is_required: Boolean(sp.is_required),
-    is_key: false,
+    is_required: Boolean(sp.is_required) || isKey,
+    is_key: isKey,
     is_label: Boolean(sp.is_label),
     is_indexed: Boolean(sp.is_indexed)
   };

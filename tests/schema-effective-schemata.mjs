@@ -1,5 +1,6 @@
 /**
- * SCHEMA schemata defaults: implicit UID is_key when none declared.
+ * SCHEMA schemata defaults: implicit UID is_key when none declared,
+ * and an authored is_key is stored as that property's key.
  */
 import assert from "node:assert/strict";
 import composer from "./helpers/composer.mjs";
@@ -89,7 +90,8 @@ const customInsert = customPayload.find((s) => s.includes("INSERT INTO entities"
 const customMatch = customInsert.match(/payload.*?'(\{[^']+\})'/);
 const customSchemata = payloadSchemata(customMatch[1].replace(/''/g, "'"));
 assert.equal(customSchemata.filter((s) => s.is_key).length, 1);
-assert.equal(customSchemata.find((s) => s.is_key).name, "id");
-assert.ok(customSchemata.some((s) => s.name === "sku" && !s.is_key));
+assert.equal(customSchemata.find((s) => s.is_key).name, "sku");
+assert.equal(customSchemata.find((s) => s.name === "sku").is_required, true);
+assert.equal(customSchemata.some((s) => s.name === "id"), false);
 
 console.log("schema-effective-schemata: ok");

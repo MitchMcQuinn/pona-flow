@@ -27,11 +27,13 @@ export function propertySchemaFromBinding(binding: PropertyBinding | null | unde
     )
       ? sp.value_type
       : "string";
+  // The author's uniqueness flag. A key is required, the same rule the schema form applies.
+  const isKey = !!sp.is_key;
   const property_schema: Record<string, unknown> = {
     name: binding.key,
     value_type,
-    is_required: !!sp.is_required,
-    is_key: false,
+    is_required: !!sp.is_required || isKey,
+    is_key: isKey,
     is_label: !!sp.is_label,
     is_indexed: !!sp.is_indexed,
   };
