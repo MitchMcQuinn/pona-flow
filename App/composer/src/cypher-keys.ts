@@ -70,3 +70,18 @@ export function renderPropertyMap(
   if (!parts.length) return "";
   return ` { ${parts.join(", ")} }`;
 }
+
+/** One ``variable.key = value`` assignment, using the same literal rules as a property map. */
+export function renderPropertyAssignment(
+  variable: string,
+  property: {
+    key?: string;
+    parameter?: string;
+    value?: unknown;
+    schematic_properties?: { value_type?: string };
+  }
+): string {
+  const ref = cypherNodePropertyRef(variable, property.key);
+  if (property.parameter) return `${ref} = $${property.parameter}`;
+  return `${ref} = ${formatLiteral(literalForDeclaredType(property.value, property.schematic_properties))}`;
+}

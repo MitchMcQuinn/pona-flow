@@ -8,7 +8,8 @@
  *  1. A new INSTANCE node with a UID key composes `id: $id__<variable>` and binds the
  *     UID key property to the same parameter — no baked `ID_…` literal.
  *  2. A created relationship with a builder-minted id_binding composes
- *     `id: $id__<variable>` too.
+ *     `ON CREATE SET <variable>.id = $id__<variable>`. The id is not part of
+ *     the MERGE pattern, so linking the same records again updates that edge.
  *  3. A concrete non-UID domain key (e.g. employee_id "E-42") stays a literal.
  *  4. queryParametersForQueriesCatalog declares each minted id as an
  *     `auto_generate` UID parameter so the executor mints a fresh value per run.
@@ -97,7 +98,16 @@ const stringProp = (key, value) => ({
   const { cypher } = composer.composeQuery(query);
   assert.match(cypher, /\(pillar:INSTANCE \{[^}]*id: \$id__pillar/, "node id binds $id__pillar");
   assert.match(cypher, /pillar_uid: \$id__pillar/, "UID key property binds the same parameter");
-  assert.match(cypher, /\[has_goal:POINTS_TO \{[^}]*id: \$id__has_goal/, "relationship id binds $id__has_goal");
+  assert.match(
+    cypher,
+    /ON CREATE SET has_goal\.id = \$id__has_goal/,
+    "relationship id is set when the link is created"
+  );
+  assert.doesNotMatch(
+    cypher,
+    /\[has_goal:POINTS_TO \{[^}]*\bid:/,
+    "relationship id is not part of what MERGE matches"
+  );
   assert.match(cypher, /\(goal:INSTANCE \{[^}]*id: \$id__goal/, "baked UID values are ignored in favor of the parameter");
   assert.doesNotMatch(cypher, /ID_saved_at_author_time/, "author-time relationship id never appears");
   assert.doesNotMatch(cypher, /ID_baked_goal/, "author-time UID key value never appears");

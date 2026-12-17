@@ -27,7 +27,9 @@ _ORDERED = {"<", "<=", ">", ">="}
 _EQUALITY = {"=", "<>"}
 _UNARY = {"EXISTS", "IS EMPTY"}
 _PARAM_RE = re.compile(r"\$([A-Za-z_][A-Za-z0-9_]*)")
-_SET_BOUNDARY = ("RETURN", "DELETE", "REMOVE", "WITH", "MATCH", "CREATE", "MERGE", "CALL", "WHERE")
+# SET is a boundary so ``ON CREATE SET ... SET ...`` is two clauses. One omitted
+# property can then be dropped without taking the other assignment with it.
+_SET_BOUNDARY = ("RETURN", "DELETE", "REMOVE", "WITH", "MATCH", "CREATE", "MERGE", "CALL", "WHERE", "SET")
 _DIRECT_ASSIGN = re.compile(
     r"^\s*([A-Za-z_][A-Za-z0-9_]*)\s*\.\s*(?:`([^`]+)`|([A-Za-z_][A-Za-z0-9_]*))"
     r"\s*=\s*\$([A-Za-z_][A-Za-z0-9_]*)\s*$"
@@ -615,11 +617,13 @@ def prepare_statement(
     """Rewrite one Cypher statement to the caller's supplied fields.
 
     Returns ``(cypher, neo4j_params, resolved_updates)``. A CREATE of a
-    schema-required property the caller did not send raises. An update drops
-    that assignment so the stored field stays as it was. Direct ``n.prop = $param``
-    and ``{ prop: $param }`` values are checked against the property type.
-    A parameter the rewritten statement still references, and the caller did
-    not send, is bound to ``""`` only in the Neo4j parameter map.
+    schema-required property the caller did not send raises. An update, and a
+    relationship property set after MERGE, drops that assignment so the stored
+    field stays as it was. A bare ``ON CREATE`` / ``ON MATCH`` left behind is
+    removed. Direct ``n.prop = $param`` and ``{ prop: $param }`` values are
+    checked against the property type. A parameter the rewritten statement
+    still references, and the caller did not send, is bound to ``""`` only in
+    the Neo4j parameter map.
     """
     creating = str(operation or "").strip().lower() == "create"
     labels = _variable_labels(statement)
@@ -695,7 +699,8 @@ def prepare_statement(
         rewritten = rewritten[: span[0]] + replacement + rewritten[span[1] :]
 
     def rewrite_set(match: re.Match[str]) -> str:
-        body = match.group(1)
+        on_clause = match.group(1) or ""
+        body = match.group(2)
         kept: list[str] = []
         for part in _split_top_commas(body):
             if not part.strip():
@@ -712,14 +717,28 @@ def prepare_statement(
             kept.append(part.strip())
         if not kept:
             return ""
-        return "SET " + ", ".join(kept)
+        prefix = on_clause.upper() if on_clause else ""
+        # Keep the author's ON CREATE / ON MATCH, normalized to a single space.
+        if prefix:
+            prefix = "ON " + ("CREATE" if "CREATE" in prefix else "MATCH") + " "
+        return prefix + "SET " + ", ".join(kept)
 
     boundary = "|".join(_SET_BOUNDARY)
+    # The whitespace before the next clause stays in the statement. Consuming it
+    # glues the replacement to RETURN (``$quantityRETURN``). ON CREATE / ON MATCH
+    # belongs to this SET, so dropping the assignment drops the ON clause too
+    # instead of letting it attach to the following SET.
     rewritten = re.sub(
-        rf"\bSET\b(.*?)(?=\b(?:{boundary})\b|$)",
+        rf"(\bON\s+(?:CREATE|MATCH)\s+)?\bSET\b(.*?)(?=[ \t]*(?:\b(?:{boundary})\b|$))",
         rewrite_set,
         rewritten,
         flags=re.IGNORECASE | re.DOTALL,
+    )
+    rewritten = re.sub(
+        r"\bON\s+(?:CREATE|MATCH)\b(?!\s+SET\b)",
+        "",
+        rewritten,
+        flags=re.IGNORECASE,
     )
     rewritten = re.sub(r"[ \t]+\n", "\n", rewritten)
     rewritten = re.sub(r"\n{3,}", "\n\n", rewritten).strip()
