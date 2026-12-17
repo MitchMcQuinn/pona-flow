@@ -1,6 +1,7 @@
 /** Node/relationship property lists for Cypher patterns. */
 
 import { GRAPH_PAYLOAD_LABELS } from "../constants.js";
+import { exactParameterName } from "../literals.js";
 import { instanceCreateIdParamName, nodeIdLiteral } from "./ids.js";
 import type { GraphNodeLabel, NodePattern, PropertyBinding, RelationshipPattern } from "../types.js";
 
@@ -53,7 +54,10 @@ export function propertiesWithIdBinding(
     } else {
       const graphId = nodeIdLiteral(entity, "INSTANCE");
       if (graphId) {
-        props.unshift({ key: "id", value: graphId });
+        // A domain key typed as $name is the caller's value, not the literal "$name".
+        const paramName = exactParameterName(graphId);
+        if (paramName) props.unshift({ key: "id", parameter: paramName });
+        else props.unshift({ key: "id", value: graphId });
       }
     }
   } else {

@@ -3,7 +3,9 @@
 Decision steps, the workbench, discovery, and the MCP tool schema share the
 parameters this module derives. A caller value is refused when it is undeclared
 or the wrong type. A write checks the value against the SCHEMA property and
-leaves a field out when the caller did not send it.
+leaves a field out when the caller did not send it. A domain
+property marked unique is refused when another instance of
+that type already holds the value.
 
 This module must not import the composer, the executor, or the loop analyzer.
 Those modules call in here.
@@ -43,6 +45,19 @@ _NODE_LABELS = re.compile(
 _RESERVED_LABELS = {"INSTANCE", "STEP", "SCHEMA"}
 
 ContractsForLabel = Callable[[str], dict[str, dict[str, Any]]]
+KeyTaken = Callable[[str, str, Any, str | None], bool]
+
+_MAP_VALUE = re.compile(
+    r"^\s*(?:`([^`]+)`|([A-Za-z_][A-Za-z0-9_]*))\s*:\s*(.+?)\s*$"
+)
+_SET_VALUE = re.compile(
+    r"^\s*([A-Za-z_][A-Za-z0-9_]*)\s*\.\s*(?:`([^`]+)`|([A-Za-z_][A-Za-z0-9_]*))"
+    r"\s*=\s*(.+?)\s*$"
+)
+_INSTANCE_MAP = re.compile(
+    r"\(\s*([A-Za-z_][A-Za-z0-9_]*)\s*:[^{]*\bINSTANCE\b[^{]*$",
+    re.IGNORECASE,
+)
 
 _regex_cache: dict[str, str] | None = None
 
@@ -715,3 +730,193 @@ def prepare_statement(
         if name not in neo or value_is_blank(neo.get(name)):
             neo[name] = ""
     return rewritten, neo, updates
+
+
+def _unquote_cypher(text: str) -> str:
+    body = text[1:-1]
+    return body.replace("\\'", "'").replace('\\"', '"').replace("\\\\", "\\")
+
+
+def _read_cypher_value(raw: str, resolved: dict[str, Any]) -> tuple[bool, Any]:
+    """``(known, value)`` for a map or SET right-hand side.
+
+    Unknown means an expression this check does not interpret. A missing
+    parameter is unknown so the caller can decide whether that is a refusal.
+    """
+    text = (raw or "").strip()
+    if not text:
+        return False, None
+    param = re.fullmatch(r"\$([A-Za-z_][A-Za-z0-9_]*)", text)
+    if param:
+        name = param.group(1)
+        if name not in resolved:
+            return False, None
+        return True, resolved.get(name)
+    if len(text) >= 2 and text[0] == text[-1] and text[0] in ("'", '"'):
+        return True, _unquote_cypher(text)
+    lowered = text.lower()
+    if lowered == "true":
+        return True, True
+    if lowered == "false":
+        return True, False
+    if lowered == "null":
+        return True, None
+    if re.fullmatch(r"-?\d+", text):
+        return True, int(text)
+    if re.fullmatch(r"-?(?:\d+\.\d*|\.\d+)(?:[eE][+-]?\d+)?", text):
+        try:
+            number = float(text)
+        except ValueError:
+            return False, None
+        if not math.isfinite(number):
+            return False, None
+        return True, number
+    return False, None
+
+
+def _map_entries(body: str) -> list[tuple[str, str]]:
+    entries: list[tuple[str, str]] = []
+    for part in _split_top_commas(body):
+        entry = _MAP_VALUE.match(part)
+        if not entry:
+            continue
+        key = entry.group(1) or entry.group(2)
+        if key:
+            entries.append((key, entry.group(3)))
+    return entries
+
+
+def _domain_key(
+    contracts: dict[str, dict[str, Any]], key: str
+) -> dict[str, Any] | None:
+    """A non-UID property the schema stores as unique, or None."""
+    prop = _property(contracts, key)
+    if not prop or not prop.get("is_key"):
+        return None
+    if str(prop.get("value_type") or "").strip() == "UID":
+        return None
+    return prop
+
+
+def _shown_value(value: Any) -> str:
+    text = str(value)
+    if len(text) > 200:
+        return text[:200] + "…"
+    return text
+
+
+def _value_token(value: Any) -> str:
+    if isinstance(value, bool):
+        return f"b:{int(value)}"
+    if isinstance(value, (int, float)) and not isinstance(value, bool):
+        return f"n:{value}"
+    return f"s:{value}"
+
+
+def _node_id(statement: str, variable: str, resolved: dict[str, Any]) -> str | None:
+    """Graph id bound on ``variable`` in this statement, when it is a plain value."""
+    pattern = re.compile(
+        rf"\(\s*{re.escape(variable)}\b[^{{]*\{{([^{{}}]*)\}}",
+        re.IGNORECASE | re.DOTALL,
+    )
+    for match in pattern.finditer(statement):
+        for key, raw in _map_entries(match.group(1)):
+            if key != "id":
+                continue
+            known, value = _read_cypher_value(raw, resolved)
+            if known and not value_is_blank(value):
+                return str(value).strip() or None
+    return None
+
+
+def assert_unique_writes(
+    statement: str,
+    resolved: dict[str, Any],
+    contracts_for_label: ContractsForLabel,
+    key_taken: KeyTaken,
+) -> None:
+    """Refuse a domain key that another instance of the type already holds.
+
+    UID keys are minted per run and stay merge-idempotent, so a retry can
+    write the same id again. A sku, email, or other domain ``is_key`` is
+    unique across instances of that type. A blank domain key is required.
+    ``key_taken(label, key, value, exclude_id)`` is true when some other
+    instance already stores that value. ``exclude_id`` is the node a SET
+    is updating, so writing the key it already holds is not a duplicate.
+    """
+    text = str(statement or "")
+    if not text.strip():
+        return
+    cache: dict[str, dict[str, dict[str, Any]]] = {}
+    claimed: set[tuple[str, str, str]] = set()
+
+    def contracts(label: str) -> dict[str, dict[str, Any]]:
+        key = (label or "").strip()
+        if not key:
+            return {}
+        if key not in cache:
+            try:
+                loaded = contracts_for_label(key) or {}
+            except Exception:
+                loaded = {}
+            cache[key] = loaded if isinstance(loaded, dict) else {}
+        return cache[key]
+
+    def label_of(entries: list[tuple[str, str]], variable: str) -> str:
+        for key, raw in entries:
+            if key != "attributive_label":
+                continue
+            known, value = _read_cypher_value(raw, resolved)
+            if known and isinstance(value, str) and value.strip():
+                return value.strip()
+        return _variable_labels(text).get(variable, "")
+
+    def refuse(label: str, key: str, value: Any, exclude_id: str | None) -> None:
+        if not _domain_key(contracts(label), key):
+            return
+        if value_is_blank(value):
+            raise ContractError(f"{key} is required.")
+        token = (label, key.lower(), _value_token(value))
+        taken = token in claimed or key_taken(label, key, value, exclude_id)
+        if taken:
+            raise ContractError(f'{key} "{_shown_value(value)}" is already used.')
+        claimed.add(token)
+
+    for start, end in _brace_spans(text):
+        prefix = text[:start]
+        clause = _last_clause(prefix)
+        if clause not in ("CREATE", "MERGE"):
+            continue
+        node = _INSTANCE_MAP.search(prefix)
+        if not node:
+            continue
+        entries = _map_entries(text[start + 1 : end - 1])
+        label = label_of(entries, node.group(1))
+        for key, raw in entries:
+            if not _domain_key(contracts(label), key):
+                continue
+            known, value = _read_cypher_value(raw, resolved)
+            if not known:
+                raise ContractError(f"{key} is required.")
+            refuse(label, key, value, None)
+
+    labels = _variable_labels(text)
+    boundary = "|".join(_SET_BOUNDARY)
+    for match in re.finditer(
+        rf"\bSET\b(.*?)(?=\b(?:{boundary})\b|$)",
+        text,
+        flags=re.IGNORECASE | re.DOTALL,
+    ):
+        for part in _split_top_commas(match.group(1)):
+            assignment = _SET_VALUE.match(part)
+            if not assignment:
+                continue
+            variable, quoted, plain, raw = assignment.groups()
+            key = quoted or plain
+            label = labels.get(variable, "")
+            if not _domain_key(contracts(label), key):
+                continue
+            known, value = _read_cypher_value(raw, resolved)
+            if not known:
+                continue
+            refuse(label, key, value, _node_id(text, variable, resolved))

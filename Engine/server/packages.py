@@ -39,6 +39,7 @@ def _run_cypher_list(
         text = (stmt or "").strip()
         if not text:
             continue
+        graph.refuse_duplicate_instance_keys(space_id, text, params or {})
         results.append(graph.run_cypher_for_space(space_id, text, params or {}))
     return results
 
