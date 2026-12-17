@@ -9,6 +9,7 @@
  */
 
 import {
+  adoptInstanceSchema,
   assertPreflightClear,
   collectCreateEntityIds,
   collectStepCreateAttributiveLabels,
@@ -467,6 +468,11 @@ export function registerOperationTools(server: McpServer, config: McpConfig): vo
         const query = args.query
           ? asQueryObject(args.query)
           : buildOperationQuery({ ...intent, name: args.name }, { queryId, entityIds });
+        // Flat arguments do not carry schematic_properties. Load the type, including
+        // its automatic id key, before validation. A raw query is not rewritten.
+        if (!args.query) {
+          await adoptInstanceSchema(spaceId, query);
+        }
 
         const ctx: AuthoringContext = {
           spaceId,

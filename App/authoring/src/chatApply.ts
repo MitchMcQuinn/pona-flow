@@ -162,8 +162,15 @@ async function adoptNewInstance(
   else if (patch.id_binding) node.id_binding = patch.id_binding;
 }
 
-/** Copy the live schema onto every new INSTANCE in the create, including a related record. */
-async function adoptInstanceSchema(
+/**
+ * Copy the live schema onto every new INSTANCE in the create, including a related record.
+ *
+ * A flat create names property keys and values only. This attaches each property's
+ * schematic definition, including the type's automatic UID id key, and keeps values
+ * the caller already set. Validation reads those flags, so this has to run first or
+ * a UID key looks missing ("requires a key property value").
+ */
+export async function adoptInstanceSchema(
   spaceId: string,
   query: QueryObject,
   batchSchemas?: ReadonlyMap<string, SchemaPropertyConstraint[]>
