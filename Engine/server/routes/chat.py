@@ -280,11 +280,20 @@ def _open_plan(thread: dict) -> dict | None:
 
 
 @router.post("/api/spaces/{space_id}/chat/threads/{thread_id}/plan/confirm")
-def confirm_plan(
-    space_id: str, thread_id: str, principal: Principal = Depends(auth.current_principal)
+async def confirm_plan(
+    space_id: str,
+    thread_id: str,
+    request: Request,
+    principal: Principal = Depends(auth.current_principal),
 ):
-    """Compile a ready brief into a proposal. The planner is not called."""
+    """Compile a ready brief into a proposal. The planner is not called.
+
+    ``apply_ready`` confirms the steps that already compile while a question is
+    still open. The reply lists what is still open and what was left out.
+    """
     auth.require_space_access(principal, space_id)
+    body = await json_body(request)
+    apply_ready = body.get("apply_ready") is True
     thread = _thread_or_404(thread_id, space_id, principal)
     if chat_store.pending_batch(thread):
         raise HTTPException(409, "batch_pending")
@@ -313,10 +322,11 @@ def confirm_plan(
     brief = fitted["brief"]
     items = fitted["items"]
     blocking = chat_plan.readiness(brief)
+    omitted = [str(line) for line in fitted.get("omitted") or [] if str(line).strip()]
     public = [_public_batch_item(item) for item in items]
     if not items and not blocking:
         blocking = [chat_plan.ALREADY_CONFIGURED]
-    if blocking:
+    if blocking and not (apply_ready and items):
         chat_store.update_stack_item(
             thread["id"],
             plan["id"],
@@ -332,6 +342,7 @@ def confirm_plan(
                     "already": fitted["already"],
                     "conflicts": fitted["conflicts"],
                     "configured": fitted["configured"],
+                    "omitted": omitted,
                 },
             },
         )
@@ -351,7 +362,7 @@ def confirm_plan(
                 "brief": revised,
                 "blocking": problems,
                 "ready": False,
-                "preview": {"items": public, "problems": problems},
+                "preview": {"items": public, "problems": problems, "omitted": omitted},
             },
         )
         return {"ok": False, "blocking": problems}
@@ -365,11 +376,15 @@ def confirm_plan(
         "ready": False,
         "items": public,
         "batch_status": "pending",
-        "preview": {"items": public, "problems": [], "already": fitted["already"]},
+        "preview": {"items": public, "problems": [], "already": fitted["already"], "omitted": omitted},
     }
     if named_inputs:
         confirmed_payload["inputs"] = named_inputs
         batch["inputs"] = named_inputs
+    if omitted:
+        confirmed_payload["omitted"] = omitted
+    if apply_ready and blocking:
+        confirmed_payload["still_open"] = blocking
     proposal = chat_store.update_stack_item(thread["id"], plan["id"], payload=confirmed_payload)
     assumptions = [
         str(item.get("adds") or "")
@@ -377,8 +392,15 @@ def confirm_plan(
         if isinstance(item, dict) and item.get("adds")
     ]
     summary = "The plan is ready to accept."
+    notes: list[str] = []
     if assumptions:
-        summary = "Assumed: " + " ".join(assumptions)
+        notes.append("Assumed: " + " ".join(assumptions))
+    if apply_ready and blocking:
+        notes.append("Still open: " + " ".join(blocking))
+    if omitted:
+        notes.append("Left out: " + " ".join(omitted))
+    if notes:
+        summary = " ".join(notes)
     message = chat_store.append_message(thread["id"], "assistant", summary, [], batch)
     return {
         "ok": True,

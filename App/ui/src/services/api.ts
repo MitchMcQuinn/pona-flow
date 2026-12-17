@@ -2351,11 +2351,12 @@ export async function acceptChatBatch(
 
 export async function confirmChatPlan(
   spaceId: string,
-  threadId: string
+  threadId: string,
+  applyReady = false
 ): Promise<{ ok: boolean; blocking: string[]; summary?: string }> {
   return postJson(
     `/api/spaces/${encodeURIComponent(spaceId)}/chat/threads/${encodeURIComponent(threadId)}/plan/confirm`,
-    {},
+    applyReady ? { apply_ready: true } : {},
     "Failed to confirm the plan"
   );
 }

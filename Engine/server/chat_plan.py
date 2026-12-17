@@ -23,6 +23,30 @@ _LANDINGS = {
 }
 _SIMULATED_LANDINGS = {"simulated_event", "console"}
 _TIC_UNITS = {"seconds", "minutes", "hours", "days"}
+# Words a person actually says, including the singular and the short forms the
+# question itself offers ("minute, hour, day").
+_TIC_UNIT_WORDS = {
+    "s": "seconds",
+    "sec": "seconds",
+    "secs": "seconds",
+    "second": "seconds",
+    "seconds": "seconds",
+    "m": "minutes",
+    "min": "minutes",
+    "mins": "minutes",
+    "minute": "minutes",
+    "minutes": "minutes",
+    "h": "hours",
+    "hr": "hours",
+    "hrs": "hours",
+    "hour": "hours",
+    "hours": "hours",
+    "d": "days",
+    "day": "days",
+    "days": "days",
+}
+_WAIT_WORDS = {"wait", "waits", "waiting", "signoff", "approval"}
+_MERGE_WORDS = {"merge", "merged", "merges", "join", "joins", "joined"}
 _STRUCTURAL = (
     "routine",
     "reconstruction",
@@ -61,6 +85,7 @@ def empty_brief() -> dict[str, Any]:
         "assumptions": [],
         "rejected": [],
         "open_questions": [],
+        "unexpressed": [],
         "status": "consulting",
     }
 
@@ -71,6 +96,21 @@ def _label(value: Any) -> str:
 
 def _text(value: Any, limit: int = 400) -> str:
     return str(value or "").strip()[:limit]
+
+
+def _words(value: Any) -> set[str]:
+    return set(re.findall(r"[a-z0-9]+", str(value or "").lower().replace("_", " ").replace("-", " ")))
+
+
+def _asks_wait(value: Any) -> bool:
+    words = _words(value)
+    if words & _WAIT_WORDS:
+        return True
+    return "sign" in words and "off" in words
+
+
+def _asks_merge(value: Any) -> bool:
+    return bool(_words(value) & _MERGE_WORDS)
 
 
 def _properties(raw: Any) -> list[dict[str, str]]:
@@ -161,10 +201,24 @@ def _situations(raw: Any) -> list[dict[str, Any]]:
     return situations
 
 
+def normalize_tic_unit(value: Any) -> str:
+    """The tic unit named in an answer. Empty when the answer does not name one."""
+    for word in re.findall(r"[a-z]+", str(value or "").lower()):
+        unit = _TIC_UNIT_WORDS.get(word)
+        if unit:
+            return unit
+    return ""
+
+
 def _simulation(raw: Any) -> dict[str, Any] | None:
     if not isinstance(raw, dict):
         return None
-    unit = str(raw.get("tic_unit") or "").strip().lower()
+    raw_unit = str(raw.get("tic_unit") or "")
+    unit = normalize_tic_unit(raw_unit)
+    # One answer that is not a unit falls back to hours. A blank unit is still
+    # unanswered, so the question stays open.
+    if not unit and raw_unit.strip():
+        unit = "hours"
     try:
         duration = int(raw.get("tic_duration") or 1)
     except (TypeError, ValueError):
@@ -234,17 +288,20 @@ def _outputs(raw: Any) -> list[dict[str, Any]]:
         results = [_text(item, 80) for item in entry.get("results") or [] if _text(item, 80)]
         reads = [_label(item) for item in entry.get("reads") or [] if _label(item)]
         writes = [_label(item) for item in entry.get("writes") or [] if _label(item)]
-        outputs.append(
-            {
-                "name": name,
-                "kind": "chain" if kind == "chain" else "single",
-                "starts_at": _label(entry.get("starts_at")),
-                "reads": reads,
-                "writes": writes,
-                "results": results,
-                "branch": _branch(entry.get("branch")),
-            }
-        )
+        row: dict[str, Any] = {
+            "name": name,
+            "kind": "chain" if kind == "chain" else "single",
+            "starts_at": _label(entry.get("starts_at")),
+            "reads": reads,
+            "writes": writes,
+            "results": results,
+            "branch": _branch(entry.get("branch")),
+        }
+        if isinstance(entry.get("wait"), (dict, bool)):
+            row["wait"] = entry.get("wait")
+        if isinstance(entry.get("merge"), (dict, bool)):
+            row["merge"] = entry.get("merge")
+        outputs.append(row)
     return outputs
 
 
@@ -381,9 +438,58 @@ def normalize_brief(raw: Any) -> dict[str, Any]:
     rejected = source.get("rejected") if isinstance(source.get("rejected"), list) else []
     base["rejected"] = [str(item) for item in rejected if str(item).strip()]
     base["open_questions"] = _questions(source.get("open_questions"))
+    base["unexpressed"] = _unexpressed(source)
     status = str(source.get("status") or "consulting").strip().lower()
     base["status"] = "confirmed" if status == "confirmed" else "consulting"
     return base
+
+
+def _unexpressed(source: dict[str, Any]) -> list[str]:
+    """What the brief was asked to keep and this plan cannot save."""
+    lines: list[str] = []
+    seen: set[str] = set()
+
+    def add(line: str) -> None:
+        text = str(line or "").strip()
+        if not text or text in seen:
+            return
+        seen.add(text)
+        lines.append(text)
+
+    for item in source.get("unexpressed") or []:
+        add(str(item))
+    ontology = source.get("ontology") if isinstance(source.get("ontology"), dict) else {}
+    for entry in ontology.get("types") or []:
+        if not isinstance(entry, dict):
+            continue
+        label = _label(entry.get("label") or entry.get("attributive_label")) or "record"
+        for prop in entry.get("properties") or []:
+            if not isinstance(prop, dict):
+                continue
+            key = _label(prop.get("key") or prop.get("name"))
+            if not key:
+                continue
+            unique = prop.get("is_key") is True or prop.get("unique") is True
+            if not unique and str(prop.get("unique") or "").strip().lower() in ("true", "yes"):
+                unique = True
+            if unique:
+                add(
+                    f"{label}.{key} was asked to be unique. "
+                    "This plan cannot store a unique property, so that constraint is left out."
+                )
+    for entry in ontology.get("links") or []:
+        if not isinstance(entry, dict):
+            continue
+        origin = _label(entry.get("from"))
+        target = _label(entry.get("to"))
+        if not origin or origin != target:
+            continue
+        label = _label(entry.get("label") or f"{origin}_{target}") or origin
+        add(
+            f"A {origin} link to itself ({label}) is left out. "
+            "This plan cannot save a relationship from a type to itself."
+        )
+    return lines
 
 
 def _section(brief: dict[str, Any], key: str) -> Any:
@@ -548,6 +654,8 @@ def apply_assumptions(brief: dict[str, Any]) -> dict[str, Any]:
 
     for output in brief["outputs"]:
         results = list(output.get("results") or [])
+        if _output_merge(output) is not None:
+            continue
         if len(results) >= 2 and not output.get("branch"):
             ident = f"branch:{_label(output['name']) or 'decision'}"
             if ident in brief["rejected"]:
@@ -705,13 +813,13 @@ def readiness(brief: dict[str, Any]) -> list[str]:
                 problems.append(f"The screen {screen['name']} uses {subject}, which is not a type.")
     for entry in brief.get("inputs") or []:
         if entry["source"] in ("clock", "external") and not entry["confirmed"]:
-            problems.append(f"Confirm that {entry['name']} is a live {entry['source']} source.")
+            problems.append(live_source_question(entry["name"], entry["source"]))
         if entry["source"] == "simulated":
             simulation = entry.get("simulation") or {}
             if not simulation.get("tic_unit"):
-                problems.append(f"Say how {entry['name']} is simulated: the tic unit.")
+                problems.append(tic_unit_question(entry["name"]))
             if not simulation.get("situations"):
-                problems.append(f"Name at least one situation for {entry['name']}.")
+                problems.append(situation_question(entry["name"]))
     hop = brief.get("multi_hop") or {}
     links = (brief.get("ontology") or {}).get("links") or []
     if hop.get("needed"):
@@ -730,14 +838,14 @@ def readiness(brief: dict[str, Any]) -> list[str]:
     if decision_shaped and (
         not reconstruction.get("avoids_runtime_guess") or not str(reconstruction.get("because") or "").strip()
     ):
-        problems.append("Say which link the sequence loads so the decision is not a similarity search.")
+        problems.append(LINK_QUESTION)
     vector = brief.get("vector") or {}
     if vector.get("used") and not vector.get("only_to_name_the_subject"):
         problems.append("Vector search cannot be the decision. It may only name the subject.")
     if vector.get("used") and not hop.get("needed"):
         problems.append("A hop read has to follow the vector search.")
     for question in brief.get("open_questions") or []:
-        text = str(question.get("question") or "").strip()
+        text = user_facing_question(str(question.get("question") or ""))
         if named and is_records_question(text):
             continue
         if str(brief.get("routine") or "").strip() and _asks_for_the_routine(text):
@@ -749,17 +857,212 @@ def readiness(brief: dict[str, Any]) -> list[str]:
     return problems
 
 
+def live_source_question(name: str, source: str) -> str:
+    return f"Does {name} already run as a live {source}? Answer yes or no."
+
+
+def tic_unit_question(name: str) -> str:
+    return (
+        f"How long is one tic for {name}? "
+        "Answer seconds, minutes, hours, or days. An hour is fine if you are not sure."
+    )
+
+
+def situation_question(name: str) -> str:
+    return (
+        f"Name one result {name} can produce. "
+        "For example, approved or needs revision."
+    )
+
+
+LINK_QUESTION = (
+    "Which records should the decision load before it chooses? "
+    "Name that link, or say there is no link."
+)
+
+
+def user_facing_question(text: str) -> str:
+    """A readiness line in words a business user can answer."""
+    question = str(text or "").strip()
+    if not question:
+        return ""
+    if question.startswith("Say how ") and "tic unit" in question:
+        name = question[len("Say how ") :].split(" is simulated", 1)[0].strip()
+        return tic_unit_question(name or "this")
+    if question.startswith("Name at least one situation"):
+        name = question.removeprefix("Name at least one situation for ").rstrip(".").strip()
+        return situation_question(name or "this")
+    if question.startswith("Confirm that ") and " is a live " in question:
+        body = question.removeprefix("Confirm that ").rstrip(".")
+        name, _, rest = body.partition(" is a live ")
+        source = rest.removesuffix(" source").strip()
+        return live_source_question(name.strip(), source or "source")
+    if "similarity search" in question or question.startswith("Say which link"):
+        return LINK_QUESTION
+    if "propose_change" in question or "Pass inputs" in question:
+        return (
+            "This batch feeds the space but does not name its inputs. "
+            "Say where each one comes from: a person, a clock, an outside system, a simulation, or starting rows."
+        )
+    if "lands on a console" in question or "lands_as" in question:
+        return "A screen someone fills in needs an input from a person or a simulation."
+    return question
+
+
 _SLOT_QUESTION_PREFIXES = (
     "Confirm that ",
     "Say how ",
+    "How long is one tic ",
     "Name at least one situation",
+    "Name one result ",
 )
 
 
 def is_slot_question(text: str) -> bool:
     """A source, simulation, or situation check. The surface model can record it."""
     question = str(text or "").strip()
+    if question.startswith("Does ") and " live " in f" {question} ":
+        return True
     return any(question.startswith(prefix) for prefix in _SLOT_QUESTION_PREFIXES)
+
+
+def _tic_subject(question: str) -> str:
+    text = str(question or "").strip()
+    if text.startswith("How long is one tic for ") and "?" in text:
+        return text[len("How long is one tic for ") :].split("?", 1)[0].strip()
+    if text.startswith("Say how ") and " is simulated" in text:
+        return text[len("Say how ") :].split(" is simulated", 1)[0].strip()
+    return ""
+
+
+def _situation_subject(question: str) -> str:
+    text = str(question or "").strip()
+    if text.startswith("Name one result ") and " can produce" in text:
+        return text[len("Name one result ") :].split(" can produce", 1)[0].strip()
+    if text.startswith("Name at least one situation for "):
+        return text.removeprefix("Name at least one situation for ").rstrip(".").strip()
+    return ""
+
+
+def is_link_question(text: str) -> bool:
+    question = str(text or "").strip()
+    if not question:
+        return False
+    if question == LINK_QUESTION or question.startswith("Which records should the decision load"):
+        return True
+    return "similarity search" in question or question.startswith("Say which link")
+
+
+def _set_simulation_unit(brief: dict[str, Any], name: str, unit: str) -> bool:
+    found = False
+    for entry in brief.get("inputs") or []:
+        if entry.get("name") != name or entry.get("source") != "simulated":
+            continue
+        simulation = dict(entry.get("simulation") or {})
+        simulation["tic_unit"] = unit
+        simulation["tic_duration"] = simulation.get("tic_duration") or 1
+        simulation["situations"] = simulation.get("situations") or []
+        entry["simulation"] = simulation
+        found = True
+    return found
+
+
+def _set_situation(brief: dict[str, Any], name: str, situation: str) -> bool:
+    found = False
+    label = _text(situation, 80) or name
+    for entry in brief.get("inputs") or []:
+        if entry.get("name") != name or entry.get("source") != "simulated":
+            continue
+        simulation = dict(entry.get("simulation") or {})
+        simulation.setdefault("tic_unit", "")
+        simulation.setdefault("tic_duration", 1)
+        if not simulation.get("situations"):
+            simulation["situations"] = [{"name": label, "parameters": {}}]
+        entry["simulation"] = simulation
+        found = True
+    return found
+
+
+def accept_open_answer(brief: dict[str, Any], question: str, reply: str) -> dict[str, Any] | None:
+    """Write the user's answer into the open slot. None when this is not that question.
+
+    A tic unit they named is kept, including hour as well as hours. One answer that
+    names no unit falls back to hours, so the same question is not asked again.
+    """
+    document = normalize_brief(brief)
+    asked = str(question or "").strip()
+    answer = str(reply or "").strip()
+    subject = _tic_subject(asked)
+    if subject:
+        unit = normalize_tic_unit(answer) or "hours"
+        if not _set_simulation_unit(document, subject, unit):
+            return None
+        return apply_assumptions(document)
+    subject = _situation_subject(asked)
+    if subject:
+        situation = "" if reply_is_question(answer) else answer
+        if not _set_situation(document, subject, situation or subject):
+            return None
+        return apply_assumptions(document)
+    if is_link_question(asked):
+        because = answer if answer and not reply_is_question(answer) else "The decision loads the subject record."
+        document["reconstruction"] = {"avoids_runtime_guess": True, "because": because[:400]}
+        return apply_assumptions(document)
+    if asked.startswith("Does ") and " live " in f" {asked} " and "?" in asked:
+        name = asked[len("Does ") :].split(" already run", 1)[0].strip()
+        words = _words(answer)
+        yes = bool(words & {"yes", "y", "yeah", "yep"})
+        no = bool(words & {"no", "nope", "not"})
+        if not name or (not yes and not no):
+            return None
+        matched = False
+        for entry in document.get("inputs") or []:
+            if entry.get("name") != name:
+                continue
+            matched = True
+            if yes and not no:
+                entry["confirmed"] = True
+                entry["live"] = True
+            else:
+                entry["confirmed"] = False
+                entry["live"] = False
+        if not matched:
+            return None
+        return apply_assumptions(document)
+    return None
+
+
+def workbench_howto(text: str) -> str:
+    """How a loop or a chance is built in the workbench. Empty when this is not that question."""
+    words = _words(text)
+    asks_loop = bool(words & {"repeat", "repeats", "loop", "loops", "times"})
+    asks_chance = bool(words & {"chance", "random", "percent"}) or "%" in str(text or "")
+    if not asks_loop and not asks_chance:
+        return ""
+    if not (words & {"how", "way", "can"} or "is there" in str(text or "").lower()):
+        return ""
+    parts: list[str] = []
+    if asks_loop:
+        parts.append(
+            "To repeat a step a fixed number of times, create a sequence and set its type to for (fixed count). "
+            "Put the count in that field. The saved type is for, not count. "
+            "A loop that continues while a value holds uses type for while, and names the value it tests."
+        )
+    if asks_chance:
+        parts.append(
+            "A chance, such as 30%, is a simulated event with two outcomes. "
+            "Give the outcomes weights, for example 30 and 70. "
+            "On a transition, the workbench only evaluates a parameter condition. "
+            "A cypher condition, including rand(), is not evaluated."
+        )
+    return " ".join(parts)
+
+
+def howto_only(text: str) -> bool:
+    """A how-to with no request to build. Those get the workbench answer and nothing else."""
+    if not workbench_howto(text):
+        return False
+    return not bool(_words(text) & {"build", "create", "make"})
 
 
 def records_named(brief: dict[str, Any]) -> bool:
@@ -1304,6 +1607,172 @@ def _plain_read(name: str, entry: dict[str, Any], *, chained: bool, hops: list[d
     return payload
 
 
+def _output_wait(output: dict[str, Any] | None) -> dict[str, str] | None:
+    """A sign-off or other wait this output asked for. None when it did not."""
+    if not isinstance(output, dict):
+        return None
+    raw = output.get("wait")
+    name = _text(output.get("name") or "sign-off", 120) or "sign-off"
+    if not (raw is True or isinstance(raw, dict) or _asks_wait(name)):
+        return None
+    mode = "event"
+    if isinstance(raw, dict):
+        name = _text(raw.get("name") or name, 120) or name
+        mode = str(raw.get("mode") or "event").strip().lower()
+    if mode not in ("event", "operator"):
+        mode = "event"
+    return {"name": name, "mode": mode}
+
+
+def _output_merge(output: dict[str, Any] | None) -> dict[str, Any] | None:
+    """The arms of a merge this output asked for. None when it is not a merge."""
+    if not isinstance(output, dict):
+        return None
+    raw = output.get("merge")
+    if not (raw is True or isinstance(raw, dict) or _asks_merge(output.get("name"))):
+        return None
+    arms: list[str] = []
+    if isinstance(raw, dict):
+        for item in raw.get("arms") or []:
+            label = _label(item)
+            if label and label not in arms:
+                arms.append(label)
+    if len(arms) < 2:
+        for item in output.get("reads") or []:
+            label = _label(item)
+            if label and label not in arms:
+                arms.append(label)
+    return {"arms": arms}
+
+
+def _append_event_wait(
+    items: list[dict[str, Any]], taken: set[str], title: str, parameter: str
+) -> str:
+    """A wait step that parks until the event it names arrives. Returns the step name."""
+    event_name = _text(title, 120) or "sign-off"
+    gate = _label(parameter) or "decision"
+    event = _item(
+        "upsert_event",
+        event_name,
+        {
+            "name": event_name,
+            "type": "external",
+            "sequences": [],
+            "external_package": {
+                "param_mappings": [{"source_path": "decision", "parameter": gate}],
+            },
+        },
+        note="The run waits until this arrives.",
+        inputs=[{"name": event_name, "source": "external", "lands_as": "external_event"}],
+    )
+    items.append(event)
+    wait_name = _fresh_name(_step_name("wait", event_name), taken)
+    items.append(
+        _item(
+            "upsert_query",
+            f"Wait for {event_name}",
+            {
+                "name": wait_name,
+                "kind": "operation",
+                "operation": "create",
+                "node_label": "STEP",
+                "attributive_label": wait_name,
+                "add_as_sequence": False,
+                "wait_step": {"mode": "event", "event_id": event["payload"]["id"]},
+            },
+        )
+    )
+    return wait_name
+
+
+def _append_merge_steps(
+    items: list[dict[str, Any]],
+    taken: set[str],
+    fork: str,
+    output: dict[str, Any],
+    arms: list[str],
+) -> list[str]:
+    """Arm steps into a join, reached from ``fork``. Returns the new step names."""
+    added: list[str] = []
+    arm_steps: list[str] = []
+    for arm in arms:
+        arm_name = _fresh_name(_step_name("arm", arm), taken, str(output.get("name") or ""))
+        items.append(
+            _item(
+                "upsert_query",
+                arm,
+                {
+                    "name": arm_name,
+                    "kind": "operation",
+                    "operation": "create",
+                    "node_label": "STEP",
+                    "attributive_label": arm_name,
+                    "add_as_sequence": False,
+                    "operation_step": {
+                        "name": arm_name,
+                        "groups": [{"statements": [{"x": "1", "operator": "=", "y": "1"}]}],
+                    },
+                },
+                note=f"One side of the merge ({arm}).",
+            )
+        )
+        items.append(
+            _item(
+                "create_transition",
+                f"{fork} to {arm_name}",
+                {"from_step": fork, "to_step": arm_name, "condition_type": "null"},
+            )
+        )
+        arm_steps.append(arm_name)
+        added.append(arm_name)
+    join_name = _fresh_name(_step_name("join", str(output.get("name") or "merge")), taken)
+    items.append(
+        _item(
+            "upsert_query",
+            str(output.get("name") or "Merge"),
+            {
+                "name": join_name,
+                "kind": "operation",
+                "operation": "create",
+                "node_label": "STEP",
+                "attributive_label": join_name,
+                "add_as_sequence": False,
+                "join_step": {},
+            },
+            note="The branches meet here.",
+        )
+    )
+    for arm_name in arm_steps:
+        items.append(
+            _item(
+                "create_transition",
+                f"{arm_name} to {join_name}",
+                {"from_step": arm_name, "to_step": join_name, "condition_type": "null"},
+            )
+        )
+    added.append(join_name)
+    return added
+
+
+def omissions(brief: dict[str, Any]) -> list[str]:
+    """Lines for what the plan was asked to keep and did not compile."""
+    document = apply_assumptions(normalize_brief(brief))
+    lines = [str(item) for item in document.get("unexpressed") or [] if str(item).strip()]
+    seen = set(lines)
+    for output in document.get("outputs") or []:
+        merge = _output_merge(output)
+        if merge is None or len(merge["arms"]) >= 2:
+            continue
+        line = (
+            f"{output['name']} needs the steps that come together. "
+            "This plan left that merge out."
+        )
+        if line not in seen:
+            seen.add(line)
+            lines.append(line)
+    return lines
+
+
 def _append_further_decisions(
     document: dict[str, Any], items: list[dict[str, Any]], types: list[dict[str, Any]]
 ) -> None:
@@ -1319,18 +1788,70 @@ def _append_further_decisions(
             entry = types[0]
         if entry is None:
             continue
+        merge = _output_merge(output)
+        wait = _output_wait(output)
+        if merge is not None:
+            if len(merge["arms"]) >= 2:
+                read_name = _fresh_name(_step_name("read", entry["label"]), taken, output["name"])
+                items.append(
+                    _item(
+                        "upsert_query",
+                        f"Load {entry['label']}",
+                        _plain_read(read_name, entry, chained=True),
+                    )
+                )
+                _append_merge_steps(items, taken, read_name, output, merge["arms"])
+                sequence_name = _fresh_name(
+                    _label(output["name"]) or _step_name("run", entry["label"]), taken
+                )
+                items.append(
+                    _item(
+                        "upsert_query",
+                        output["name"],
+                        {
+                            "name": sequence_name,
+                            "kind": "sequence",
+                            "entry_step": read_name,
+                            "traversal": "downstream",
+                        },
+                    )
+                )
+            continue
         branch = output.get("branch")
-        read_name = _step_name("read", entry["label"])
-        if read_name not in taken:
+        if not branch and not wait:
+            continue
+        read_name = _fresh_name(_step_name("read", entry["label"]), taken, output["name"])
+        items.append(
+            _item(
+                "upsert_query",
+                f"Load {entry['label']}",
+                _plain_read(read_name, entry, chained=True),
+            )
+        )
+        if not branch:
+            wait_name = _append_event_wait(items, taken, wait["name"] if wait else output["name"], "decision")
+            items.append(
+                _item(
+                    "create_transition",
+                    f"{read_name} to {wait_name}",
+                    {"from_step": read_name, "to_step": wait_name, "condition_type": "null"},
+                )
+            )
+            sequence_name = _fresh_name(
+                _label(output["name"]) or _step_name("run", entry["label"]), taken
+            )
             items.append(
                 _item(
                     "upsert_query",
-                    f"Load {entry['label']}",
-                    _plain_read(read_name, entry, chained=bool(branch)),
+                    output["name"],
+                    {
+                        "name": sequence_name,
+                        "kind": "sequence",
+                        "entry_step": read_name,
+                        "traversal": "downstream",
+                    },
                 )
             )
-            taken.add(read_name)
-        if not branch:
             continue
         parameter = branch["parameter"]
         decide = _fresh_name(_step_name("decide", parameter), taken, output["name"])
@@ -1381,11 +1902,21 @@ def _append_further_decisions(
                     },
                 )
             )
+        upstream = read_name
+        if wait:
+            upstream = _append_event_wait(items, taken, wait["name"], parameter)
+            items.append(
+                _item(
+                    "create_transition",
+                    f"{read_name} to {upstream}",
+                    {"from_step": read_name, "to_step": upstream, "condition_type": "null"},
+                )
+            )
         items.append(
             _item(
                 "create_transition",
-                f"{read_name} to {decide}",
-                {"from_step": read_name, "to_step": decide, "condition_type": "null"},
+                f"{upstream} to {decide}",
+                {"from_step": upstream, "to_step": decide, "condition_type": "null"},
             )
         )
         items.append(
@@ -1619,6 +2150,13 @@ def compile_brief(brief: dict[str, Any]) -> list[dict[str, Any]]:
     vector = document["vector"]
     chain = bool(output and output["kind"] == "chain") or bool(hops) or bool(vector.get("used")) or bool(
         output and output.get("branch")
+    ) or bool(output and _output_merge(output) and len(_output_merge(output)["arms"]) >= 2) or bool(
+        output and _output_wait(output)
+    ) or bool(
+        output
+        and output.get("branch")
+        and _asks_wait(document["routine"])
+        and not any(_output_wait(item) for item in document["outputs"])
     )
     # The find and the read are operations. Each is wrapped as a STEP of this same
     # name, and the links and sequence point at that name.
@@ -1673,7 +2211,21 @@ def compile_brief(brief: dict[str, Any]) -> list[dict[str, Any]]:
     )
     steps.append(read_name)
 
-    if output and output.get("branch"):
+    merge = _output_merge(output) if output else None
+    wait = _output_wait(output) if output else None
+    if (
+        wait is None
+        and output
+        and output.get("branch")
+        and merge is None
+        and _asks_wait(document["routine"])
+        and not any(_output_wait(item) for item in document["outputs"])
+    ):
+        wait = {"name": "sign-off", "mode": "event"}
+    if output and merge is not None and len(merge["arms"]) >= 2:
+        taken = _taken_names(items)
+        steps.extend(_append_merge_steps(items, taken, read_name, output, merge["arms"]))
+    elif output and output.get("branch") and merge is None:
         branch = output["branch"]
         decide = _step_name("decide", branch["parameter"])
         yes = _step_name("when", branch["when_true"])
@@ -1731,11 +2283,22 @@ def compile_brief(brief: dict[str, Any]) -> list[dict[str, Any]]:
                     },
                 )
             )
+        upstream = read_name
+        if wait:
+            upstream = _append_event_wait(items, _taken_names(items), wait["name"], branch["parameter"])
+            items.append(
+                _item(
+                    "create_transition",
+                    f"{read_name} to {upstream}",
+                    {"from_step": read_name, "to_step": upstream, "condition_type": "null"},
+                )
+            )
+            steps.append(upstream)
         items.append(
             _item(
                 "create_transition",
-                f"{read_name} to {decide}",
-                {"from_step": read_name, "to_step": decide, "condition_type": "null"},
+                f"{upstream} to {decide}",
+                {"from_step": upstream, "to_step": decide, "condition_type": "null"},
             )
         )
         items.append(
@@ -1765,6 +2328,16 @@ def compile_brief(brief: dict[str, Any]) -> list[dict[str, Any]]:
             )
         )
         steps.extend([decide, yes, no])
+    elif output and wait:
+        wait_name = _append_event_wait(items, _taken_names(items), wait["name"], "decision")
+        items.append(
+            _item(
+                "create_transition",
+                f"{read_name} to {wait_name}",
+                {"from_step": read_name, "to_step": wait_name, "condition_type": "null"},
+            )
+        )
+        steps.append(wait_name)
 
     if vector.get("used") and len(steps) >= 2:
         items.append(
@@ -2566,7 +3139,8 @@ def preview_for_brief(space_id: str, brief: dict[str, Any]) -> dict[str, Any]:
             consoles=loaded["consoles"],
             records=load_space_records(space_id, items),
         )
-    return {**reconciled, "brief": apply_name_check(brief, reconciled)}
+    fitted_brief = apply_name_check(brief, reconciled)
+    return {**reconciled, "brief": fitted_brief, "omitted": omissions(fitted_brief)}
 
 
 def validation_problems(principal: Any, space_id: str, items: list[dict[str, Any]]) -> list[str]:
