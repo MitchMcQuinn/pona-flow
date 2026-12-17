@@ -27,6 +27,7 @@ from ..http_utils import (
     domain_500,
     infer_node_label,
     json_body,
+    json_safe,
     require_body_space_id,
     require_query_space_id,
 )
@@ -278,22 +279,25 @@ def sequence_status(
     if terminal and not catalog.state_resume_cursor(row):
         catalog.mark_state_result_read(sid)
     if status in ("inactive", "cancelled") and stored:
-        return stored
-    if status == "pending":
-        return {
+        body = stored
+    elif status == "pending":
+        body = {
             "status": "pending",
             "state_id": sid,
             "resolved": (progress or {}).get("resolved") or {},
             "queue": (progress or {}).get("queue") or [],
         }
-    if status == "waiting":
-        return execution_wait.waiting_payload(sid, wait or {})
-    return {
-        "status": status,
-        "state_id": sid,
-        "sequence_id": str(package.get("sequence_query_id") or ""),
-        "resolved": (progress or {}).get("resolved") or {},
-    }
+    elif status == "waiting":
+        body = execution_wait.waiting_payload(sid, wait or {})
+    else:
+        body = {
+            "status": status,
+            "state_id": sid,
+            "sequence_id": str(package.get("sequence_query_id") or ""),
+            "resolved": (progress or {}).get("resolved") or {},
+        }
+    # A parameter stored as NaN or Infinity must not make this run's status 500.
+    return json_safe(body)
 
 
 @router.post("/api/sequence/stop")
