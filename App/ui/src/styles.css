@@ -296,21 +296,72 @@ textarea::placeholder {
 }
 
 .topbarSpaceName {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
   flex: 0 1 auto;
   width: auto;
   max-width: 100%;
   min-width: 0;
   margin: 0;
   padding: 4px 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+  border: none;
+  background: transparent;
+  box-shadow: none;
   font-family: "Roboto Mono", ui-monospace, SFMono-Regular, Menlo, monospace;
   font-weight: 700;
   letter-spacing: -0.03em;
   line-height: 1.05;
   font-size: clamp(22px, 13cqi, 26px);
   color: var(--text);
+  cursor: pointer;
+}
+
+.topbarSpaceName:hover,
+.topbarSpaceName:focus,
+.topbarSpaceName:active {
+  background: transparent;
+  box-shadow: none;
+  color: var(--text);
+}
+
+.topbarSpaceName:focus-visible {
+  outline: 1px solid #fff;
+  outline-offset: 2px;
+  background: transparent;
+  box-shadow: none;
+}
+
+.topbarSpaceLabel {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.topbarSpaceCaret {
+  display: inline-flex;
+  flex-shrink: 0;
+  width: 18px;
+  height: 18px;
+  color: var(--text);
+  transition: transform var(--motion-micro) ease;
+}
+
+.topbarSpaceCaret svg {
+  width: 18px;
+  height: 18px;
+  display: block;
+}
+
+.topbarSpaceName[aria-expanded="true"] .topbarSpaceCaret {
+  transform: rotate(180deg);
+}
+
+.topbarSpaceMenu .builderPickerCreate:not(:first-child) {
+  margin-top: 4px;
+  padding-top: 10px;
+  border-top: 1px solid rgba(255, 255, 255, 0.14);
 }
 
 .topbarMenuBtn {

@@ -1,4 +1,5 @@
 import "./builder/builder.css";
+import { SpaceSwitcher } from "./SpaceSwitcher";
 
 function ChatIcon() {
   return (
@@ -63,6 +64,10 @@ interface TopBarProps {
   compact?: boolean;
   spaces: Array<{ id: string; label: string }>;
   selectedSpaceId: string | null;
+  /** Instance admins and anyone granted the capability. Hides "create space" otherwise. */
+  canCreateSpace: boolean;
+  onSelectSpace: (spaceId: string) => void;
+  onCreateSpace: () => void;
   spaceConfigActive: boolean;
   onOpenSpaceConfig: () => void;
   /** Signed-in label shown beside the space settings gear. */
@@ -87,6 +92,9 @@ export function TopBar({
   compact = false,
   spaces,
   selectedSpaceId,
+  canCreateSpace,
+  onSelectSpace,
+  onCreateSpace,
   spaceConfigActive,
   onOpenSpaceConfig,
   userName,
@@ -107,8 +115,6 @@ export function TopBar({
   const showStop = Boolean(onStop) && (parked || awaitingParams || inFlightStatus === "pending");
   const showRun = showRunButton && !parked;
   const chatActive = mode === "chat";
-  const spaceLabel =
-    spaces.find((space) => space.id === selectedSpaceId)?.label || selectedSpaceId || "";
 
   return (
     <header className={`topbar${compact ? " topbarCompact" : ""}`}>
@@ -126,14 +132,13 @@ export function TopBar({
             <MenuIcon />
           </button>
         ) : null}
-        <span
-          id="space-selector"
-          className="topbarSpaceName"
-          data-tour="space-picker"
-          data-space-id={selectedSpaceId || ""}
-        >
-          {spaceLabel}
-        </span>
+        <SpaceSwitcher
+          spaces={spaces}
+          selectedSpaceId={selectedSpaceId}
+          canCreateSpace={canCreateSpace}
+          onSelectSpace={onSelectSpace}
+          onCreateSpace={onCreateSpace}
+        />
         <div className="topbarModeSwitch" role="group" aria-label="view">
           {chatActive ? null : (
             <button

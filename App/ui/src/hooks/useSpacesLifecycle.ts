@@ -2,7 +2,7 @@
  * Space catalog + principal lifecycle for App: the initial spaces/me fetches,
  * per-space permission and label loads, the one-workspace bootstrap and edit
  * flows, and the no-access signout for principals with no spaces and no
- * create capability. The workbench does not offer a second space.
+ * create capability. The top bar lists the caller's spaces and can open another.
  */
 
 import { useCallback, useEffect, useState, type Dispatch } from "react";
@@ -200,6 +200,17 @@ export function useSpacesLifecycle(options: {
     setCreateSpaceModal({ open: false, required: false });
   }
 
+  function selectSpace(spaceId: string) {
+    if (!spaceId || spaceId === state.spaceId) return;
+    dispatch({ type: "SPACE_SELECTED", spaceId });
+  }
+
+  function openCreateSpaceModal() {
+    if (!canCreateSpaces) return;
+    setCreateSpaceError(null);
+    setCreateSpaceModal({ open: true, required: false });
+  }
+
   async function handleUpdateSpace(values: {
     name: string;
     endpoint?: string;
@@ -221,9 +232,9 @@ export function useSpacesLifecycle(options: {
     }
   }
 
-  // An empty instance still needs its one workspace. Later creates stay off the workbench.
+  // An empty instance still needs its first workspace. Later ones open from the top bar.
   const bootstrapCreateSpace = hasNoSpaces && meLoaded && canCreateSpaces;
-  const showCreateSpaceModal = bootstrapCreateSpace;
+  const showCreateSpaceModal = bootstrapCreateSpace || createSpaceModal.open;
   const createSpaceRequired = createSpaceModal.required || bootstrapCreateSpace;
 
   return {
@@ -239,6 +250,8 @@ export function useSpacesLifecycle(options: {
     creatingSpace,
     createSpaceError,
     closeCreateSpaceModal,
+    openCreateSpaceModal,
+    selectSpace,
     handleCreateSpace,
     savingSpaceEdit,
     editSpaceError,

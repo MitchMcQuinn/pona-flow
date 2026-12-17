@@ -727,6 +727,9 @@ export default function App() {
         compact={compactShell}
         spaces={spaces}
         selectedSpaceId={state.spaceId}
+        canCreateSpace={Boolean(state.me?.canCreateSpaces || state.me?.isSuperadmin)}
+        onSelectSpace={spacesLifecycle.selectSpace}
+        onCreateSpace={spacesLifecycle.openCreateSpaceModal}
         spaceConfigActive={state.view.rightPanelMode === "space"}
         userName={
           user?.fullName?.trim() ||
