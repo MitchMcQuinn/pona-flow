@@ -1,14 +1,14 @@
 """
 Diagnostic test for ``catalog.purge_finished_state_packages``.
 
-Verifies that cleaning up the ``state`` table after a run removes stale finished
-run packages (status ``inactive`` or ``cancelled`` with a ``run_start_date``)
-while preserving:
+Verifies that cleaning up the ``state`` table after a run removes finished
+run packages only once a caller has read them, while preserving:
   - freshly composed-but-unrun packages (``run_start_date`` NULL),
   - in-flight runs (``active`` / ``pending`` / ``waiting``),
-  - the latest finished row per sequence (owner/space), so the UI can poll a
-    background wait's result,
-  - the explicitly excluded row (a just-finished run that may be re-run).
+  - every finished row that has not been read yet, so concurrent runs of one
+    sequence can all be collected,
+  - the latest finished row per sequence (owner/space), read or not,
+  - the explicitly excluded row.
 
 Runs against a throwaway SQLite catalog DB (no Neo4j needed).
 
@@ -58,19 +58,28 @@ try:
 
     check("seeded six state rows", len(_existing_ids()) == 6)
 
-    # Purge excluding the most-recent finished run (as run_execution does).
+    # Neither finished run has been read, so a purge keeps both.
     removed = catalog.purge_finished_state_packages(exclude_id=finished_b)
     remaining = _existing_ids()
 
-    check("removed exactly one finished run", removed == 1)
-    check("deleted the older finished run", finished_a not in remaining)
+    check("unread finished runs are kept", removed == 0)
+    check("kept the older unread finished run", finished_a in remaining)
     check("kept the excluded (current) finished run", finished_b in remaining)
     check("kept the composed-but-unrun package", composed_id in remaining)
     check("kept the active run", active_id in remaining)
     check("kept the pending run", pending_id in remaining)
     check("kept the waiting run", waiting_id in remaining)
 
+    # Once the older result has been read, purge drops it and keeps the latest.
+    catalog.mark_state_result_read(finished_a)
+    removed_read = catalog.purge_finished_state_packages()
+    remaining_read = _existing_ids()
+    check("reading the older result makes it purgeable", removed_read == 1)
+    check("read older finished run is deleted", finished_a not in remaining_read)
+    check("latest finished run survives after the older was read", finished_b in remaining_read)
+
     # A second purge with no exclusion still keeps the latest finished row per sequence.
+    catalog.mark_state_result_read(finished_b)
     removed2 = catalog.purge_finished_state_packages()
     remaining2 = _existing_ids()
 

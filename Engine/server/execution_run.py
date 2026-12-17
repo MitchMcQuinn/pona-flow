@@ -47,7 +47,7 @@ import time
 import urllib.error
 import urllib.request
 from datetime import datetime, timezone
-from typing import Any
+from typing import Any, Callable
 from urllib.parse import urlsplit
 
 from . import catalog
@@ -1232,6 +1232,7 @@ def run_execution(
     event_id: str | None = None,
     principal_id: str | None = None,
     audit_detail: dict[str, Any] | None = None,
+    release_after_claim: Callable[[], None] | None = None,
 ) -> dict[str, Any]:
     """
     Run (or resume) a stored EXECUTION package.
@@ -1255,6 +1256,8 @@ def run_execution(
     if not row:
         return {"status": "error", "message": "state not found"}
     if str(row.get("status") or "") == "cancelled":
+        # The caller asked for this state_id and is receiving its terminal payload.
+        catalog.mark_state_result_read(state_id)
         stored = row.get("result") if isinstance(row.get("result"), dict) else None
         return stored or {
             "status": "cancelled",
@@ -1272,6 +1275,22 @@ def run_execution(
     package_space = str(package.get("space_id") or "").strip()
     if not package_space or package_space != (space_id or "").strip():
         raise PermissionError("Run state does not belong to this space.")
+    # A finished run is idempotent. Re-sending its state_id (a lost response, a
+    # client collecting a wait the way the API guide describes) returns the stored
+    # result and does not execute again. Only a composed-but-unrun package
+    # (inactive, no run_start_date) starts from the entry step. Pending and
+    # waiting rows fall through and may be resumed. So does an error that kept
+    # its queue: that state_id is how a crashed step is retried.
+    if (
+        str(row.get("status") or "") == "inactive"
+        and str(row.get("run_start_date") or "").strip()
+        and not catalog.state_resume_cursor(row)
+    ):
+        catalog.mark_state_result_read(state_id)
+        stored = row.get("result") if isinstance(row.get("result"), dict) else None
+        if stored:
+            return stored
+        return {"status": "inactive", "state_id": state_id, "resolved": {}, "executed": []}
     steps_list = package.get("steps") or []
     steps_by_id = {
         str(s.get("id")): s for s in steps_list if isinstance(s, dict) and s.get("id")
@@ -1353,6 +1372,8 @@ def run_execution(
                 "state_id": state_id,
                 "message": "This sequence run is already being handled.",
             }
+        if release_after_claim is not None:
+            release_after_claim()
         # Audit only on a fresh run (no stored queue yet); resumes of a pending run
         # re-enter with a stored queue and must not double-log.
         sequence_query_id = str(package.get("sequence_query_id") or "").strip()
@@ -1392,6 +1413,8 @@ def run_execution(
                 "state_id": state_id,
                 "message": "This sequence run is already being handled.",
             }
+        if release_after_claim is not None:
+            release_after_claim()
 
     executed: list[dict[str, Any]] = []
     executed_count = 0
