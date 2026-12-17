@@ -3,7 +3,7 @@ Diagnostic test for operation STEPs: boolean evaluation and collision writes.
 
 Covers:
   - group AND/OR and per-group statement junctions;
-  - missing operands stay false (IS EMPTY is the exception) and the step still succeeds;
+  - a missing operand is refused (IS EMPTY is true, EXISTS is false) and nothing is written;
   - exists, is empty, and regex, including an invalid pattern;
   - dotted $name.field reads and a rejected $secret reference;
   - overwrite, skip, append, and sequence, including a per-assignment override;
@@ -120,11 +120,16 @@ try:
     check("always assignment still writes", junior.get("rules_version") == 1)
 
     missing = {}
-    apply_to(
-        evaluation([group([statement("$nope", "ENDS WITH", "@corp.example.com")])]),
-        missing,
-    )
-    check("missing operand evaluates false and still writes", missing.get("flag") is False)
+    missing_refused = False
+    try:
+        apply_to(
+            evaluation([group([statement("$nope", "ENDS WITH", "@corp.example.com")])]),
+            missing,
+        )
+    except ValueError as exc:
+        missing_refused = "nope has no value" in str(exc)
+    check("missing operand is refused", missing_refused)
+    check("missing operand does not write", "flag" not in missing)
 
     empty_check = {}
     apply_to(evaluation([group([statement("$nope", "IS EMPTY")])]), empty_check)

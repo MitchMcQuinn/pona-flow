@@ -200,7 +200,17 @@ try:
 
     # --- event wait: resume waiter and still start listed sequences ------------
     result, waiter_id = run(
-        pkg([wait_step("WE", ["B"], wait_mode="event", event_id="EVT_WAIT"), query_step("B")])
+        pkg(
+            [
+                wait_step("WE", ["B"], wait_mode="event", event_id="EVT_WAIT"),
+                query_step(
+                    "B",
+                    parameters=[
+                        {"name": "ticket_id", "is_required": False, "value_type": "string"}
+                    ],
+                ),
+            ]
+        )
     )
     check("event wait parks", result.get("status") == "waiting" and result.get("event_id") == "EVT_WAIT")
     check("event wait is not due without a fire", execution_wait.wait_due((catalog.fetch_state_package(waiter_id) or {}).get("progress", {}).get("wait")) is False)

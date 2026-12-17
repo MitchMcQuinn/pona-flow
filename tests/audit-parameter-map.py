@@ -143,7 +143,7 @@ try:
     # --- finished run writes the resolved map ---------------------------------
     state_id = catalog.insert_state_package(
         _package(
-            [_step("lookup", parameters=[_param("city")])],
+            [_step("lookup", parameters=[_param("city"), _param("note")])],
             parameter_values={"city": "Boston"},
         ),
         status="inactive",

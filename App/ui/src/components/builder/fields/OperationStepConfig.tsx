@@ -165,7 +165,7 @@ export function OperationStepConfig({
             value={evaluation.name}
             onChange={(e) => commitEvaluation({ ...evaluation, name: e.target.value })}
           />
-          <FieldTip text="written into the run as a boolean. $name and $name.field read parameters already in the run." />
+          <FieldTip text="written into the run as a boolean. A $name no earlier step sets is collected as an input." />
         </div>
       </div>
       <div className="builderField">

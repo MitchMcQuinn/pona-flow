@@ -56,6 +56,7 @@ from . import credentials
 from . import cypher_utils
 from . import embeddings
 from . import execution_call
+from . import execution_contract
 from . import execution_join
 from . import execution_operation
 from . import execution_wait
@@ -236,7 +237,16 @@ def _execute_query_step(
     if isinstance(cypher, str):
         cypher = [cypher]
     operation = str(referenced.get("operation") or "read").strip().lower()
+    # Property coercions belong on the run. Boolean coercion stays on the copy
+    # this step binds, which is how a form's "true" reaches Neo4j.
+    run_resolved = resolved
     resolved = _coerce_declared_boolean_params(referenced.get("parameters"), resolved)
+
+    def contracts_for(label: str) -> dict[str, Any]:
+        try:
+            return graph.schema_property_contracts(space_id, label)
+        except Exception:
+            return {}
     # Vector-search operations store CALL db.index.vector.queryNodes; embed the query
     # text here so sequences re-run the stored Cypher without a separate search step.
     # The declared rows say which parameter holds that text when the author named it.
@@ -254,7 +264,13 @@ def _execute_query_step(
         stmt_text = str(stmt or "").strip()
         if not stmt_text:
             continue
-        result = graph.run_cypher_for_space(space_id, stmt_text, dict(resolved))
+        stmt_text, neo_params, updates = execution_contract.prepare_statement(
+            stmt_text, resolved, contracts_for, operation
+        )
+        if updates:
+            resolved.update(updates)
+            run_resolved.update(updates)
+        result = graph.run_cypher_for_space(space_id, stmt_text, neo_params)
         records.extend(result.get("records") or [])
         last_graph = result.get("graph")
         counters = (result.get("summary") or {}).get("counters") or {}
@@ -683,16 +699,6 @@ def _classify_final_response(
 # helper with identical control flow.
 
 
-def _merge_caller_params(resolved: dict[str, Any], params: dict[str, Any] | None) -> None:
-    """Overlay caller-supplied values onto resolved state, skipping blanks."""
-    if not params:
-        return
-    for key, val in params.items():
-        if val is None or val == "":
-            continue
-        resolved[str(key)] = val
-
-
 def _merge_sequence_bindings(resolved: dict[str, Any], parameter_values: Any) -> None:
     """Fill missing keys from sequence-level bindings; never overwrite existing state."""
     if not isinstance(parameter_values, dict):
@@ -779,30 +785,6 @@ def _apply_step_defaults(step_defaults: dict[str, Any], resolved: dict[str, Any]
     for pname, default_value in step_defaults.items():
         if pname not in resolved:
             resolved[pname] = default_value
-
-
-def _fill_blank_optional_query_params(
-    step: dict[str, Any], resolved: dict[str, Any], response_param_names: set[str]
-) -> None:
-    """Bind a query step's blank optional parameters to the empty string.
-
-    Optional parameters left blank by the caller (the UI sends "" and the resolve
-    loop skips empties) still appear as ``$name`` bindings in a query step's stored
-    Cypher, and Neo4j rejects a statement whose referenced parameter is unbound.
-    Bind them to the empty string — not null, since MERGE refuses null property
-    values — so a blank optional input cannot fail the run. Scoped to query steps
-    only: code/endpoint steps deliberately leave unknown ``$name`` tokens untouched
-    (they may be plain identifiers). Response-bound parameters stay excluded;
-    upstream steps populate those.
-    """
-    if not str(step.get("query_id") or "").strip():
-        return
-    for p in step.get("parameters") or []:
-        if not isinstance(p, dict) or p.get("is_required") or p.get("auto_generate"):
-            continue
-        pname = str(p.get("name") or "").strip()
-        if pname and pname not in resolved and pname not in response_param_names:
-            resolved[pname] = ""
 
 
 def _mint_auto_ids(step: dict[str, Any], resolved: dict[str, Any]) -> set[str]:
@@ -956,14 +938,26 @@ def _should_enter_loop_body(
     """Pre-test guard for the *first* pass through the body.
 
     A for loop of zero, a condition that is already false, and an empty for-each row
-    set all skip the body without running it. The one case that cannot be decided up
-    front is a for-each whose source step sits *inside* the cycle: its rows are not
-    known until it runs, so the first pass goes ahead and the continue guard stops it.
+    set all skip the body without running it. Two cases cannot be decided up front.
+    A for-each whose source step sits inside the cycle has no rows until it runs.
+    A for/while whose tested name is returned by a step in the body has no value
+    until that step runs, so the first pass goes ahead.
     """
     loop_type = loop.get("type")
     if loop_type == "for":
         return int(loop.get("count") or 0) > 0
     if loop_type == "for_while":
+        spec = loop.get("condition") if isinstance(loop.get("condition"), dict) else {}
+        parameter = str(spec.get("parameter") or "").strip()
+        source = str(loop.get("condition_source") or "").strip()
+        body = {str(step_id) for step_id in (loop.get("body") or [])}
+        if parameter and (
+            parameter not in resolved
+            or execution_contract.value_is_blank(resolved.get(parameter))
+        ):
+            if source and source in body:
+                return True
+            raise ValueError(f"{parameter} has no value yet.")
         return execution_loop.condition_holds(loop.get("condition"), resolved)
     if loop_type == "for_each":
         items = state.get("items")
@@ -1327,7 +1321,16 @@ def run_execution(
     progress = row.get("progress") or {}
     resolved: dict[str, Any] = dict(progress.get("resolved") or {})
     _merge_sequence_bindings(resolved, package.get("parameter_values"))
-    _merge_caller_params(resolved, params)
+    try:
+        execution_contract.apply_caller_values(resolved, params, steps_list, loop)
+    except execution_contract.ContractError as exc:
+        # Refuse before the run is claimed, so the same state_id can be sent again.
+        return {
+            "status": "error",
+            "state_id": state_id,
+            "message": str(exc),
+            "resolved": resolved,
+        }
     visited: set[str] = set(progress.get("visited") or [])
     loop_state: dict[str, Any] = dict(progress.get("loop") or {}) or _new_loop_state()
     wait_state: dict[str, Any] = (
@@ -1498,7 +1501,21 @@ def run_execution(
         # tail's exit edges instead.
         if loop and step_id == loop_entry and not loop_state.get("entered"):
             loop_state["entered"] = True
-            if not _should_enter_loop_body(loop, loop_state, resolved):
+            try:
+                enter_body = _should_enter_loop_body(loop, loop_state, resolved)
+            except ValueError as exc:
+                return _finish_run(
+                    state_id,
+                    {
+                        "status": "error",
+                        "state_id": state_id,
+                        "message": str(exc),
+                        "resolved": resolved,
+                        **_execution_evidence(executed, executed_count),
+                    },
+                    audit_id=audit_id,
+                )
+            if not enter_body:
                 _seed_loop_collect(loop, loop_state, resolved)
                 queue.pop(0)
                 tail = steps_by_id.get(loop_tail) or {"id": loop_tail, "next": []}
@@ -1553,7 +1570,6 @@ def run_execution(
             }
 
         _apply_step_defaults(step_defaults, resolved)
-        _fill_blank_optional_query_params(step, resolved, response_param_names)
 
         if str(step.get("kind") or "").strip() == "wait" and not complete_pending_wait:
             try:
@@ -1787,9 +1803,21 @@ def run_execution(
             passing = _passing_targets(step, resolved)
             # The back-edge's own condition still gates it, so an author can stop the
             # loop with an edge guard as well as with the sequence's rule.
-            if loop_entry in passing and _should_continue_loop(
-                loop, loop_state, resolved
-            ):
+            try:
+                continue_loop = _should_continue_loop(loop, loop_state, resolved)
+            except ValueError as exc:
+                return _finish_run(
+                    state_id,
+                    {
+                        "status": "error",
+                        "state_id": state_id,
+                        "message": str(exc),
+                        "resolved": resolved,
+                        **_execution_evidence(executed, executed_count),
+                    },
+                    audit_id=audit_id,
+                )
+            if loop_entry in passing and continue_loop:
                 next_iteration = int(loop_state.get("iteration") or 0) + 1
                 if next_iteration >= max_iterations:
                     return _finish_run(

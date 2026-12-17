@@ -58,7 +58,11 @@ schema = mcp_gateway.build_input_schema(
 )
 props = schema.get("properties", {})
 check("schema is an object", schema.get("type") == "object")
-check("string param mapped", props.get("name", {}).get("type") == "string")
+check(
+    "string param accepts text, numbers, and booleans",
+    props.get("name", {}).get("type") == ["string", "number", "boolean"],
+)
+check("undeclared arguments are refused", schema.get("additionalProperties") is False)
 check("integer param mapped", props.get("count", {}).get("type") == "integer")
 check("boolean param mapped", props.get("flag", {}).get("type") == "boolean")
 check("pause-for-input hint surfaced in description", "pauses for input" in props.get("name", {}).get("description", ""))

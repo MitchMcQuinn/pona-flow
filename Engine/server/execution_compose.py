@@ -23,6 +23,7 @@ from typing import Any, Iterator
 
 from . import catalog
 from . import cypher_utils
+from . import execution_contract
 from . import execution_join
 from . import execution_loop
 from . import graph
@@ -134,6 +135,9 @@ def _to_step_parameters(raw: Any) -> list[dict[str, Any]]:
         # fresh UID per run instead of asking a human (see run_execution).
         if entry.get("auto_generate"):
             param["auto_generate"] = True
+        description = entry.get("description")
+        if isinstance(description, str) and description.strip():
+            param["description"] = description.strip()
         out.append(param)
     return out
 
@@ -514,6 +518,18 @@ def _loop_referenceable_names(
     return names
 
 
+def _aliases_by_step(available_parameters: list[dict[str, Any]]) -> dict[str, list[str]]:
+    """RETURN aliases and other published names, grouped by the step that writes them."""
+    out: dict[str, list[str]] = {}
+    for entry in available_parameters:
+        step_id = str(entry.get("step_id") or "")
+        names = [str(alias).strip() for alias in (entry.get("aliases") or []) if str(alias).strip()]
+        if not names:
+            continue
+        out.setdefault(step_id, []).extend(names)
+    return out
+
+
 def _alias_source_steps(available_parameters: list[dict[str, Any]]) -> dict[str, str]:
     """Map each published name to the first step that publishes it.
 
@@ -780,6 +796,10 @@ def compose_execution_package(space_id: str, sequence_query_id: str) -> dict[str
             if transition.get("id") in in_scope
         ]
 
+    execution_contract.attach_decision_inputs(
+        list(steps.values()), _aliases_by_step(available_parameters)
+    )
+
     package: dict[str, Any] = {"steps": list(steps.values())}
     if response_parameters:
         package["response_parameters"] = response_parameters
@@ -852,6 +872,7 @@ def preview_sequence_parameters(
     steps: dict[str, dict[str, Any]] = {}
     response_parameters: list[dict[str, Any]] = []
     seen_response: set[tuple[str, str]] = set()
+    alias_by_step: dict[str, list[str]] = {}
     query_cache: dict[str, dict[str, Any] | None] = {}
 
     def fetch_query(query_id: str) -> dict[str, Any] | None:
@@ -867,6 +888,7 @@ def preview_sequence_parameters(
             node_id, entity, walk.adjacency, fetch_query, walk.allow_edge
         )
         payload = entity.get("payload") or {}
+        alias_by_step[node_id] = _step_return_aliases(payload, fetch_query)
         for rp in payload.get("response_parameters") or []:
             if not isinstance(rp, dict):
                 continue
@@ -884,6 +906,7 @@ def preview_sequence_parameters(
         if traverse:
             walk.enqueue_targets(node_id)
 
+    execution_contract.attach_decision_inputs(list(steps.values()), alias_by_step)
     package: dict[str, Any] = {"steps": list(steps.values())}
     if response_parameters:
         package["response_parameters"] = response_parameters

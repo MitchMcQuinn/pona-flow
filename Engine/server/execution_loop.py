@@ -398,6 +398,13 @@ def analyze_loop(
     }
     if config["type"] == "for_each":
         descriptor["source_step"] = (alias_steps or {}).get(config.get("source") or "", "")
+    if config["type"] == "for_while":
+        # A name the body itself returns is not known before the first pass.
+        # The executor runs that pass (do-while) instead of treating it as false.
+        parameter = str((config.get("condition") or {}).get("parameter") or "").strip()
+        source = str((alias_steps or {}).get(parameter) or "").strip()
+        if source and source in set(descriptor.get("body") or []):
+            descriptor["condition_source"] = source
     return descriptor
 
 
@@ -505,11 +512,21 @@ def _compare_ordered_text(left: str, operator: str, right: str) -> bool:
 
 
 def condition_holds(condition: Any, resolved: dict[str, Any]) -> bool:
-    """True when a ``for_while`` condition still holds against current run state."""
+    """True when a ``for_while`` condition still holds against current run state.
+
+    A missing or blank parameter is refused. An ordered comparison refuses a
+    value that is not a number. Two non-numeric texts still compare as text.
+    """
+    from . import execution_contract
+
     spec = condition if isinstance(condition, dict) else {}
     parameter = str(spec.get("parameter") or "").strip()
     if not parameter:
         return False
-    return compare(
-        resolved.get(parameter), str(spec.get("operator") or "="), spec.get("value")
-    )
+    if parameter not in resolved or execution_contract.value_is_blank(resolved.get(parameter)):
+        raise ValueError(f"{parameter} has no value yet.")
+    operator = str(spec.get("operator") or "=")
+    value = spec.get("value")
+    if operator.strip().upper() in ("<", "<=", ">", ">="):
+        execution_contract.ensure_ordered(resolved.get(parameter), value, parameter)
+    return compare(resolved.get(parameter), operator, value)
