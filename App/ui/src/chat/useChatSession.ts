@@ -401,7 +401,7 @@ export function useChatSession({ spaceId, onApplied, onSpaceCreated }: Options) 
     }
   }
 
-  async function confirmPlan() {
+  async function confirmPlan(applyReady = false) {
     if (!spaceId || !threadIdRef.current) return;
     setBatchBusy(true);
     setError(null);
@@ -419,7 +419,7 @@ export function useChatSession({ spaceId, onApplied, onSpaceCreated }: Options) 
           return;
         }
       }
-      const result = await confirmChatPlan(spaceId, threadIdRef.current);
+      const result = await confirmChatPlan(spaceId, threadIdRef.current, applyReady);
       await reloadOpenThread();
       if (!result.ok) {
         setError(result.blocking[0] || "The plan is not ready to confirm.");

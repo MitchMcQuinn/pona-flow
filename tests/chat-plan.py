@@ -1376,7 +1376,7 @@ class ChatPlanTest(unittest.TestCase):
         )
         text = "".join(event["data"].get("delta", "") for event in events if event["event"] == "text")
         self.assertIn("The plan is on the canvas.", text)
-        self.assertIn("Say which link the sequence loads", text)
+        self.assertIn("Which records should the decision load before it chooses?", text)
         self.assertNotIn(chat_plan.RECORD_KINDS_QUESTION, text)
         stored = chat_store.get_thread(thread_id, self.space_id, self.principal.user_id)
         plan = next(item for item in stored["stack"] if item["kind"] == "plan")
@@ -1823,6 +1823,301 @@ class ChatPlanTest(unittest.TestCase):
         self.assertEqual(chat_plan.readiness(checked), [])
         problems = chat_plan.validation_problems(self.principal, self.space_id, fitted["items"])
         self.assertEqual(problems, [], problems)
+
+    def test_tic_unit_accepts_hour_and_falls_back_once(self) -> None:
+        self.assertEqual(chat_plan.normalize_tic_unit("hour"), "hours")
+        self.assertEqual(chat_plan.normalize_tic_unit("hours"), "hours")
+        self.assertEqual(chat_plan.normalize_tic_unit("hr"), "hours")
+        named = chat_plan.normalize_brief(
+            {
+                "inputs": [
+                    {
+                        "name": "shift clock",
+                        "source": "simulated",
+                        "simulation": {"tic_unit": "one game turn"},
+                    }
+                ]
+            }
+        )
+        self.assertEqual(named["inputs"][0]["simulation"]["tic_unit"], "hours")
+        blank = chat_plan.normalize_brief(
+            {"inputs": [{"name": "shift clock", "source": "simulated", "simulation": {"tic_unit": ""}}]}
+        )
+        self.assertEqual(blank["inputs"][0]["simulation"]["tic_unit"], "")
+        question = next(problem for problem in chat_plan.readiness(blank) if "shift clock" in problem)
+        self.assertIn("seconds, minutes, hours, or days", question)
+        self.assertNotIn("propose_change", question)
+
+    def test_an_open_answer_is_written_into_the_brief(self) -> None:
+        brief = chat_plan.normalize_brief(
+            _brief(
+                inputs=[
+                    {
+                        "name": "shift clock",
+                        "source": "simulated",
+                        "simulation": {"tic_unit": "", "situations": ["busy"]},
+                    }
+                ]
+            )
+        )
+        asked = chat_plan.tic_unit_question("shift clock")
+        by_hour = chat_plan.accept_open_answer(brief, asked, "hour")
+        self.assertIsNotNone(by_hour)
+        self.assertEqual(by_hour["inputs"][0]["simulation"]["tic_unit"], "hours")
+        by_phrase = chat_plan.accept_open_answer(brief, asked, "one game turn")
+        self.assertEqual(by_phrase["inputs"][0]["simulation"]["tic_unit"], "hours")
+        open_link = chat_plan.normalize_brief(
+            _brief(reconstruction={"avoids_runtime_guess": False, "because": ""})
+        )
+        linked = chat_plan.accept_open_answer(open_link, chat_plan.LINK_QUESTION, "the nurse's unit")
+        self.assertTrue(linked["reconstruction"]["avoids_runtime_guess"])
+        self.assertNotIn(chat_plan.LINK_QUESTION, chat_plan.readiness(linked))
+        rewritten = chat_plan.user_facing_question(
+            "Say how shift clock is simulated, including its tic unit."
+        )
+        self.assertIn("seconds, minutes, hours, or days", rewritten)
+        self.assertNotIn("propose_change", chat_plan.user_facing_question("Pass inputs on propose_change."))
+
+    def test_hour_is_accepted_without_another_model_call(self) -> None:
+        asked = chat_plan.tic_unit_question("shift clock")
+        thread_id = self._open_plan(
+            _brief(
+                inputs=[
+                    {
+                        "name": "shift clock",
+                        "source": "simulated",
+                        "simulation": {"tic_unit": "", "situations": ["busy"]},
+                    }
+                ],
+                ontology={
+                    "types": [
+                        {
+                            "label": "nurse",
+                            "label_property": "name",
+                            "properties": [{"key": "badge", "is_key": True}, {"key": "name"}],
+                        },
+                        {"label": "unit", "label_property": "name"},
+                    ],
+                    "links": [
+                        {"from": "nurse", "to": "unit", "label": "nurse_unit"},
+                        {"from": "nurse", "to": "nurse", "label": "nurse_nurse"},
+                    ],
+                },
+            )
+        )
+        chat_store.append_message(thread_id, "assistant", asked)
+
+        def complete(*_args):
+            raise AssertionError("the model should not be called for an answer it was given")
+            yield {}
+
+        list(
+            chat_agent.run_turn(
+                space_id=self.space_id,
+                principal=self.principal,
+                content="hour",
+                thread_id=thread_id,
+                models=self._models(),
+                complete=complete,
+            )
+        )
+        thread = chat_store.get_thread(thread_id, self.space_id, self.principal.user_id)
+        plan = next(item for item in thread["stack"] if item["kind"] == "plan")
+        source = plan["payload"]["brief"]["inputs"][0]
+        self.assertEqual(source["simulation"]["tic_unit"], "hours")
+        reply = next(message["content"] for message in reversed(thread["messages"]) if message["role"] == "assistant")
+        self.assertNotIn(asked, reply)
+        self.assertIn("Left out:", reply)
+        self.assertIn("unique", reply)
+        self.assertIn("itself", reply)
+
+    def test_a_how_to_is_answered_in_workbench_words(self) -> None:
+        self.assertFalse(chat_plan.howto_only("How do I build a loop that repeats 3 times?"))
+        self.assertTrue(chat_plan.howto_only("How do I repeat a step 3 times?"))
+        chance = chat_plan.workbench_howto("How does a 30% chance work?")
+        self.assertIn("30", chance)
+        self.assertIn("70", chance)
+        self.assertIn("for (fixed count)", chat_plan.workbench_howto("How can a step repeat?"))
+        thread = chat_store.create_thread(self.space_id, self.principal.user_id, "How")
+
+        def complete(*_args):
+            raise AssertionError("a how-to does not call the model")
+            yield {}
+
+        list(
+            chat_agent.run_turn(
+                space_id=self.space_id,
+                principal=self.principal,
+                content="How do I repeat a step 3 times?",
+                thread_id=thread["id"],
+                models=self._models(),
+                complete=complete,
+            )
+        )
+        stored = chat_store.get_thread(thread["id"], self.space_id, self.principal.user_id)
+        reply = next(message["content"] for message in reversed(stored["messages"]) if message["role"] == "assistant")
+        self.assertIn("for (fixed count)", reply)
+        self.assertIn("saved type is for", reply)
+
+    def test_a_wait_compiles_to_an_event_the_run_parks_on(self) -> None:
+        revised = chat_plan.update_brief(
+            None,
+            _brief(
+                routine="Wait for the client to sign off, then assign the nurse.",
+                outputs=[{"name": "client sign-off", "results": ["approved"]}],
+            ),
+            "planner",
+        )
+        items = chat_plan.compile_brief(revised["brief"])
+        event = next(
+            item
+            for item in items
+            if item["kind"] == "upsert_event" and item["payload"].get("type") == "external"
+        )
+        wait = next(
+            item
+            for item in items
+            if isinstance(item["payload"].get("wait_step"), dict)
+            and item["payload"]["wait_step"].get("mode") == "event"
+        )
+        self.assertEqual(event["payload"]["sequences"], [])
+        self.assertEqual(wait["payload"]["wait_step"]["event_id"], event["payload"]["id"])
+        problems = chat_plan.validation_problems(self.principal, self.space_id, items)
+        self.assertEqual(problems, [], problems)
+
+    def test_a_merge_compiles_to_a_join(self) -> None:
+        revised = chat_plan.update_brief(
+            None,
+            _brief(outputs=[{"name": "merge branches", "reads": ["copy", "design"], "results": ["copy", "design"]}]),
+            "planner",
+        )
+        self.assertIsNone(revised["brief"]["outputs"][0]["branch"])
+        items = chat_plan.compile_brief(revised["brief"])
+        join = next(item for item in items if isinstance(item["payload"].get("join_step"), dict))
+        join_name = join["payload"]["name"]
+        incoming = [
+            item
+            for item in items
+            if item["kind"] == "create_transition" and item["payload"].get("to_step") == join_name
+        ]
+        self.assertGreaterEqual(len(incoming), 2)
+        self.assertFalse(
+            any(
+                item["kind"] == "create_transition" and item["payload"].get("condition_type") == "parameter"
+                for item in items
+            )
+        )
+        problems = chat_plan.validation_problems(self.principal, self.space_id, items)
+        self.assertEqual(problems, [], problems)
+
+    def test_a_merge_without_arms_is_listed_and_not_a_boolean_branch(self) -> None:
+        revised = chat_plan.update_brief(
+            None,
+            _brief(
+                ontology={"types": [{"label": "review", "label_property": "name"}], "links": []},
+                multi_hop={"needed": False, "path": [], "why": ""},
+                reconstruction={"avoids_runtime_guess": True, "because": "The review is the subject."},
+                outputs=[{"name": "merge the reviews", "results": ["yes", "no"]}],
+            ),
+            "planner",
+        )
+        self.assertIsNone(revised["brief"]["outputs"][0]["branch"])
+        items = chat_plan.compile_brief(revised["brief"])
+        self.assertFalse(any(isinstance(item["payload"].get("join_step"), dict) for item in items))
+        self.assertFalse(
+            any(item["payload"].get("condition_type") == "parameter" for item in items)
+        )
+        left = chat_plan.omissions(revised["brief"])
+        self.assertTrue(any("left that merge out" in line for line in left))
+
+    def test_further_decisions_do_not_share_an_entry_step(self) -> None:
+        revised = chat_plan.update_brief(
+            None,
+            _brief(
+                outputs=[
+                    {"name": "assign nurse", "results": ["stay", "move"]},
+                    {"name": "page the doctor", "results": ["now", "later"]},
+                ]
+            ),
+            "planner",
+        )
+        items = chat_plan.compile_brief(revised["brief"])
+        entries = [
+            item["payload"]["entry_step"]
+            for item in items
+            if item["payload"].get("kind") == "sequence"
+        ]
+        self.assertEqual(len(entries), 2)
+        self.assertNotEqual(entries[0], entries[1])
+
+    def test_unique_and_self_links_are_listed_and_not_saved(self) -> None:
+        revised = chat_plan.update_brief(
+            None,
+            _brief(
+                ontology={
+                    "types": [
+                        {
+                            "label": "nurse",
+                            "label_property": "name",
+                            "properties": [{"key": "badge", "unique": True}, {"key": "name"}],
+                        }
+                    ],
+                    "links": [{"from": "nurse", "to": "nurse", "label": "nurse_nurse"}],
+                },
+                multi_hop={"needed": False, "path": [], "why": ""},
+                outputs=[{"name": "assign nurse", "results": ["assigned"]}],
+            ),
+            "planner",
+        )
+        lines = revised["brief"]["unexpressed"]
+        self.assertTrue(any("badge" in line and "unique" in line for line in lines))
+        self.assertTrue(any("itself" in line for line in lines))
+        again = chat_plan.normalize_brief(revised["brief"])
+        self.assertEqual(again["unexpressed"], lines)
+        items = chat_plan.compile_brief(revised["brief"])
+        for item in items:
+            payload = item["payload"]
+            for prop in payload.get("properties") or []:
+                if isinstance(prop, dict) and (prop.get("key") or prop.get("name")) == "badge":
+                    self.assertFalse(prop.get("is_key"))
+            for hop in payload.get("hops") or []:
+                if isinstance(hop, dict):
+                    self.assertNotEqual(hop.get("target_label"), payload.get("attributive_label"))
+
+    def test_apply_ready_confirms_while_a_question_stays_open(self) -> None:
+        thread_id = self._open_plan(
+            _brief(
+                inputs=[
+                    {
+                        "name": "shift clock",
+                        "source": "simulated",
+                        "simulation": {"tic_unit": "", "situations": ["busy"]},
+                    }
+                ]
+            )
+        )
+        blocked = self.client.post(
+            f"/api/spaces/{self.space_id}/chat/threads/{thread_id}/plan/confirm",
+            headers={"Origin": self.BASE},
+        )
+        self.assertEqual(blocked.status_code, 200, blocked.text)
+        self.assertFalse(blocked.json()["ok"])
+        self.assertIsNone(
+            chat_store.pending_batch(
+                chat_store.get_thread(thread_id, self.space_id, self.principal.user_id)
+            )
+        )
+        ready = self.client.post(
+            f"/api/spaces/{self.space_id}/chat/threads/{thread_id}/plan/confirm",
+            json={"apply_ready": True},
+            headers={"Origin": self.BASE},
+        )
+        self.assertEqual(ready.status_code, 200, ready.text)
+        body = ready.json()
+        self.assertTrue(body["ok"], body)
+        self.assertIn("Still open", body["summary"])
+        thread = chat_store.get_thread(thread_id, self.space_id, self.principal.user_id)
+        self.assertIsNotNone(chat_store.pending_batch(thread))
 
 
 if __name__ == "__main__":

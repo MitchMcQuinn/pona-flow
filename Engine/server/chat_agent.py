@@ -28,6 +28,7 @@ Before a plan that creates data, a console, or an event, use describe_settings. 
 Do not tell the user a write has landed until they accept it.
 Write replies in markdown.
 Keep replies short. Put the useful view on the canvas instead of pasting large dumps into the chat.
+When someone asks how to repeat a step or how chance works, answer in workbench words. A fixed count is the sequence type for (fixed count); the saved type is for, not count. A loop that continues while a value holds is for while. A chance, such as 30%, is a simulated event with outcome weights such as 30 and 70. Do not answer with a JSON loop, and do not tell them to gate a transition with cypher or rand(). The workbench only evaluates a parameter condition.
 """
 
 _BUILDER = """
@@ -65,6 +66,8 @@ ontology is yours to design. Choose the record kinds, the property that names ea
 operations are the instance actions each kind needs. Each entry is {type, operation} and operation is list, read, create, update, or delete. A content system needs these. create is saved as add_<type>, because create_<type> is the one-time schema step.
 screens are the consoles a person uses. Each screen has a name and views. A view is {name, module, subject, data, action}. module is table, form, graph, stat, text, number, or button. A table uses data list. A form uses data read and action create or update. A graph shows a link from the subject. A number module is only a numeric input to a decision. data and action are list, read, create, update, or delete.
 outputs are the decisions, one sequence each. When a decision has two results, put them in results. A sequence chains steps only when one step's result feeds the next. Leave outputs empty when the system is record operations and screens.
+When the work waits for a person or a client, set that output's wait to {"name": "client sign-off", "mode": "event"}. Do not turn a wait into a yes/no decision.
+When two branches come back together, set that output's merge to {"arms": ["one step", "the other step"]}. Do not turn a merge into a yes/no decision.
 multi_hop.needed is true only when a decision's fact is on a related record, and path is those kinds in order. A link on its own is not a decision.
 reconstruction says which link a decision loads, and avoids_runtime_guess is true only when a decision reads that link. Leave it empty when the system is screens and record operations.
 inputs use source person, clock, external, simulated, or seed. A person uses a screen. A clock or a live external system stays unconfirmed until the user says they have it. A system they are only describing is simulated, with a tic unit and one situation per distinct outcome.
@@ -176,6 +179,7 @@ def _plan_preview(
         "already": fitted["already"],
         "conflicts": fitted["conflicts"],
         "configured": fitted["configured"],
+        "omitted": list(fitted.get("omitted") or []),
     }
 
 
@@ -670,6 +674,44 @@ def run_turn(
                 yield {"event": "text", "data": {"delta": reply}}
             control["skip_model"] = True
 
+        def open_question_asked() -> str:
+            stored = str(brief_box.get("asked") or "").strip()
+            if stored:
+                return stored
+            if not isinstance(brief_box["brief"], dict):
+                return ""
+            current = chat_plan.consultation_question(brief_box["brief"]).strip()
+            if not current:
+                return ""
+            for message in reversed(messages):
+                if message.get("role") != "assistant":
+                    continue
+                if current in str(message.get("content") or ""):
+                    return current
+                return ""
+            return ""
+
+        if not follow_up and isinstance(brief_box["brief"], dict) and not control["skip_model"]:
+            accepted = chat_plan.accept_open_answer(
+                brief_box["brief"], open_question_asked(), _model_text(text)
+            )
+            if accepted is not None:
+                brief_box["brief"] = accepted
+                publish_plan(accepted, chat_plan.readiness(accepted))
+                control["revised"] = True
+                control["planner_wrote"] = True
+                control["skip_model"] = True
+
+        if (
+            not follow_up
+            and not control["skip_model"]
+            and not consulting()
+            and chat_plan.howto_only(_model_text(text))
+        ):
+            reply = chat_plan.workbench_howto(_model_text(text))
+            yield {"event": "text", "data": {"delta": reply}}
+            control["skip_model"] = True
+
         safety = max(caps.values()) + 3
         produced = 0
         while produced < safety and not control["skip_model"]:
@@ -869,6 +911,18 @@ def run_turn(
                 remember_asked(question)
             elif control["skip_model"]:
                 remember_asked("Confirm it when it looks right.")
+        if isinstance(brief_box["brief"], dict):
+            left = chat_plan.omissions(brief_box["brief"])
+            sentence = "Left out: " + " ".join(left) if left else ""
+            if sentence and sentence not in reply:
+                delta = f" {sentence}" if reply.strip() else sentence
+                reply = f"{reply}{delta}".strip()
+                yield {"event": "text", "data": {"delta": delta}}
+        guide = "" if follow_up else chat_plan.workbench_howto(_model_text(text))
+        if guide and guide not in reply:
+            delta = f" {guide}" if reply.strip() else guide
+            reply = f"{reply}{delta}".strip()
+            yield {"event": "text", "data": {"delta": delta}}
         if not reply.strip():
             messages.append(
                 {

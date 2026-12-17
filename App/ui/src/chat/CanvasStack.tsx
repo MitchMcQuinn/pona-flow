@@ -20,6 +20,19 @@ function graphNamesTaken(problems: string[]): boolean {
   return problems.some((problem) => problem.includes("already taken") || problem.includes("already a step"));
 }
 
+function stringList(value: unknown): string[] {
+  if (!Array.isArray(value)) return [];
+  return value.filter((entry): entry is string => typeof entry === "string" && entry.length > 0);
+}
+
+function leftOutLines(brief: Record<string, unknown>, item: ChatStackItem): string[] {
+  const preview = item.payload.preview;
+  const fromPreview =
+    preview && typeof preview === "object" ? stringList((preview as { omitted?: unknown }).omitted) : [];
+  const lines = [...stringList(brief.unexpressed), ...stringList(item.payload.omitted), ...fromPreview];
+  return [...new Set(lines)];
+}
+
 function previewAlready(item: ChatStackItem): string[] {
   const preview = item.payload.preview;
   if (!preview || typeof preview !== "object") return [];
@@ -40,7 +53,7 @@ interface CanvasStackProps {
   onSelect: (id: string) => void;
   onAccept: () => void;
   onReject: () => void;
-  onConfirmPlan: () => void;
+  onConfirmPlan: (applyReady?: boolean) => void;
   acceptBlocked?: string | null;
   onCredentialSecret?: (name: string, value: string) => void;
   settings?: Omit<SpaceConfigPanelProps, "initialTab" | "showClose"> | null;
@@ -161,7 +174,7 @@ function CanvasItem({
   batchBusy: boolean;
   onAccept: () => void;
   onReject: () => void;
-  onConfirmPlan: () => void;
+  onConfirmPlan: (applyReady?: boolean) => void;
   acceptBlocked: string | null;
   onCredentialSecret?: (name: string, value: string) => void;
   settings: Omit<SpaceConfigPanelProps, "initialTab" | "showClose"> | null;
@@ -295,7 +308,7 @@ function PlanBrief({
   item: ChatStackItem;
   sequences: SequenceSummary[];
   batchBusy: boolean;
-  onConfirm: () => void;
+  onConfirm: (applyReady?: boolean) => void;
   onAccept: () => void;
   onReject: () => void;
   acceptBlocked: string | null;
@@ -311,10 +324,18 @@ function PlanBrief({
   const blocking = Array.isArray(item.payload.blocking)
     ? item.payload.blocking.filter((entry): entry is string => typeof entry === "string" && entry.length > 0)
     : [];
+  const openQuestions = [...new Set(blocking)];
+  const leftOut = leftOutLines(brief, item);
   const already = previewAlready(item);
   const batchStatus = typeof item.payload.batch_status === "string" ? item.payload.batch_status : "";
   const ready = item.payload.ready === true && item.payload.status !== "confirmed" && !batchStatus;
-  const proposalCheck = useProposalPreflight(spaceId, ready || batchStatus ? planProposalItems(item) : []);
+  const previewItems = planProposalItems(item);
+  const canApplyReady =
+    !ready && item.payload.status !== "confirmed" && !batchStatus && previewItems.length > 0;
+  const proposalCheck = useProposalPreflight(
+    spaceId,
+    ready || batchStatus || canApplyReady ? previewItems : []
+  );
   const reconstruction = (brief.reconstruction || {}) as { because?: string };
   const [tab, setTab] = useState<"plan" | "proposal">(batchStatus === "pending" ? "proposal" : "plan");
   useEffect(() => {
@@ -442,12 +463,24 @@ function PlanBrief({
               </ul>
             </>
           ) : null}
-          {blocking.length > 0 ? (
+          {openQuestions.length > 0 ? (
             <>
               <h3>still open</h3>
               <ul className="proposalList">
-                {blocking.map((entry) => (
-                  <li key={entry} className="proposalItem">
+                {openQuestions.map((entry, index) => (
+                  <li key={`open-${index}`} className="proposalItem">
+                    <span>{entry}</span>
+                  </li>
+                ))}
+              </ul>
+            </>
+          ) : null}
+          {leftOut.length > 0 ? (
+            <>
+              <h3>left out</h3>
+              <ul className="proposalList">
+                {leftOut.map((entry, index) => (
+                  <li key={`left-${index}`} className="proposalItem">
                     <span>{entry}</span>
                   </li>
                 ))}
@@ -478,9 +511,9 @@ function PlanBrief({
       {ready && graphNamesTaken(proposalCheck.problems) ? (
         <p className="muted">{GRAPH_NAMES_NOTE}</p>
       ) : null}
-      {ready
-        ? proposalCheck.problems.map((problem) => (
-            <p key={problem} className="builderCheckMsg error">
+      {ready || canApplyReady
+        ? proposalCheck.problems.map((problem, index) => (
+            <p key={`check-${index}`} className="builderCheckMsg error">
               {problem}
             </p>
           ))
@@ -490,9 +523,19 @@ function PlanBrief({
           type="button"
           className="btnPrimary"
           disabled={batchBusy || proposalCheck.checking || proposalCheck.problems.length > 0}
-          onClick={onConfirm}
+          onClick={() => onConfirm()}
         >
           {batchBusy ? "confirming…" : "confirm plan"}
+        </button>
+      ) : null}
+      {canApplyReady ? (
+        <button
+          type="button"
+          className="btnPrimary"
+          disabled={batchBusy || proposalCheck.checking || proposalCheck.problems.length > 0}
+          onClick={() => onConfirm(true)}
+        >
+          {batchBusy ? "applying…" : "apply what is ready"}
         </button>
       ) : null}
     </div>
@@ -616,16 +659,16 @@ function ProposalList({
         </p>
       ) : null}
       {status !== "pending" && item.payload.result ? <AgentKeyNotice result={item.payload.result} /> : null}
-      {problems.map((problem) => (
-        <p key={problem} className={inputProblemBlocksAccept(problem) ? "builderCheckMsg error" : "muted"}>
+      {problems.map((problem, index) => (
+        <p key={`problem-${index}`} className={inputProblemBlocksAccept(problem) ? "builderCheckMsg error" : "muted"}>
           {problem}
         </p>
       ))}
       {showPreflight && check.checking ? <p className="muted">Checking this proposal…</p> : null}
       {showPreflight && graphNamesTaken(check.problems) ? <p className="muted">{GRAPH_NAMES_NOTE}</p> : null}
       {showPreflight
-        ? check.problems.map((problem) => (
-            <p key={problem} className="builderCheckMsg error">
+        ? check.problems.map((problem, index) => (
+            <p key={`preflight-${index}`} className="builderCheckMsg error">
               {problem}
             </p>
           ))

@@ -887,7 +887,7 @@ export default function App() {
               onSelect={chat.selectStack}
               onAccept={() => void chat.accept()}
               onReject={() => void chat.reject()}
-              onConfirmPlan={() => void chat.confirmPlan()}
+              onConfirmPlan={(applyReady) => void chat.confirmPlan(applyReady)}
               acceptBlocked={chat.acceptBlocked}
               onCredentialSecret={chat.setCredentialSecret}
               settings={{

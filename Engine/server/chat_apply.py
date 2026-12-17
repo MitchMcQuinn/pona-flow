@@ -466,8 +466,7 @@ def input_inventory_problems(items: list[dict[str, Any]]) -> list[str]:
     if not inputs:
         return [
             "This batch feeds the space but does not name its inputs. "
-            "Pass inputs on propose_change: name, source (person, clock, external, simulated, or seed), "
-            "and lands_as (console, time_event, external_event, simulated_event, or execute_package)."
+            "Say where each one comes from: a person, a clock, an outside system, a simulation, or starting rows."
         ]
     problems: list[str] = []
     valid: list[dict[str, str]] = []
@@ -511,7 +510,7 @@ def input_inventory_problems(items: list[dict[str, Any]]) -> list[str]:
         problems.append("Seeded rows need an input with source seed and lands_as execute_package.")
     if feeds["console"] and not lands("console", {"person", "simulated"}):
         problems.append(
-            "A console someone uses to enter or refresh data needs an input that lands on a console."
+            "A screen someone fills in needs an input from a person or a simulation."
         )
     if lands("time_event") and not feeds["time_event"]:
         problems.append("An input lands on a time event, but this batch has no time event.")
