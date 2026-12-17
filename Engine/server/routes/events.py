@@ -12,6 +12,7 @@ from ..http_utils import (
     domain_500,
     is_valid_timezone,
     json_body,
+    json_safe,
     require_body_space_id,
     require_query_space_id,
     value_400_domain_500,
@@ -209,4 +210,6 @@ def audit_log(
     auth.require_space_access(principal, sid)
     with domain_500():
         entries = catalog.list_audit_log(sid, limit=limit)
-    return {"space_id": sid, "entries": entries}
+    # A row stored before non-finite numbers were refused must not take the
+    # whole log down. NaN and infinities become null; every other field stays.
+    return json_safe({"space_id": sid, "entries": entries})

@@ -19,7 +19,6 @@ polls that capture so someone wiring the hook can see the body they just sent.
 
 from __future__ import annotations
 
-import json
 import sys
 
 from fastapi import APIRouter, Depends, Request
@@ -34,12 +33,23 @@ from .. import (
     sequence_service,
 )
 from ..auth import Principal
-from ..http_utils import DOMAIN_ERRORS, bad_request, domain_500, json_body
+from ..http_utils import (
+    DOMAIN_ERRORS,
+    JSONTooDeep,
+    NON_FINITE_JSON,
+    NonFiniteNumber,
+    bad_request,
+    domain_500,
+    json_body,
+    loads_json_text,
+)
 
 router = APIRouter()
 
-# Test captures are a debugging aid; reject bodies that would bloat the catalog row.
-_MAX_TEST_BODY_BYTES = 256 * 1024
+# Inbound hook bodies, live and test. A capture is a debugging aid; the live
+# receiver uses the same cap so one provider cannot park a huge document on the
+# worker that also serves status and the audit log.
+_MAX_HOOK_BODY_BYTES = 256 * 1024
 
 
 def _load_external_event(ingest_token: str) -> dict:
@@ -58,14 +68,26 @@ def _load_external_event(ingest_token: str) -> dict:
 
 
 def _payload_from_raw(raw: bytes) -> object:
-    """Parse an inbound body the same way the live receiver does."""
+    """Parse an inbound body the same way the live receiver does.
+
+    Non-finite numbers (``NaN``, ``Infinity``, ``1e999``) and a document nested
+    too deeply for the decoder are refused with HTTP 400. Other non-JSON bodies
+    stay as raw text so a form post does not disable the provider's hook.
+    """
     if not raw:
         return {}
     try:
-        return json.loads(raw.decode("utf-8"))
-    except (ValueError, UnicodeDecodeError):
-        # Tolerate non-JSON bodies (e.g. form-encoded) by exposing the raw text.
+        text = raw.decode("utf-8")
+    except UnicodeDecodeError:
         return {"raw": raw.decode("utf-8", "replace")}
+    try:
+        return loads_json_text(text)
+    except NonFiniteNumber:
+        raise bad_request(NON_FINITE_JSON)
+    except JSONTooDeep as exc:
+        raise bad_request(str(exc))
+    except ValueError:
+        return {"raw": text}
 
 
 @router.get("/api/spaces/{space_id}/sequences")
@@ -164,6 +186,8 @@ async def external_event_ingest(ingest_token: str, request: Request):
 
     config_pkg = event.get("external_package") or {}
     raw = await request.body()
+    if len(raw) > _MAX_HOOK_BODY_BYTES:
+        raise HTTPException(413, "payload too large")
     if not external_triggers.verify_signature(
         config_pkg.get("secret"), raw, request.headers.get("X-Pona-Signature")
     ):
@@ -194,7 +218,7 @@ async def external_event_test_ingest(ingest_token: str, request: Request):
     event = _load_external_event(ingest_token)
     config_pkg = event.get("external_package") or {}
     raw = await request.body()
-    if len(raw) > _MAX_TEST_BODY_BYTES:
+    if len(raw) > _MAX_HOOK_BODY_BYTES:
         raise HTTPException(413, "payload too large")
     if not external_triggers.verify_signature(
         config_pkg.get("secret"), raw, request.headers.get("X-Pona-Signature")
