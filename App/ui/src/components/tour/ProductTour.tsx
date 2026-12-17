@@ -79,15 +79,25 @@ function placeSheet(spot: Box | null): CardPos {
   return { sheet: spot.top + spot.height / 2 > window.innerHeight / 2 ? "top" : "bottom" };
 }
 
+export type TourCloseReason = "finish" | "dismiss";
+
 interface ProductTourProps {
   open: boolean;
-  onClose: () => void;
+  onClose: (reason: TourCloseReason) => void;
   mode?: ViewportMode;
   /** Bring a step's screen into view (phone tab / tablet drawer); null = leave as is. */
   onShowPane?: (pane: MobilePane | null) => void;
+  /** Fires when the visible card changes, including the first card. */
+  onStep?: (stepId: string) => void;
 }
 
-export function ProductTour({ open, onClose, mode = "desktop", onShowPane }: ProductTourProps) {
+export function ProductTour({
+  open,
+  onClose,
+  mode = "desktop",
+  onShowPane,
+  onStep
+}: ProductTourProps) {
   const steps = useMemo(() => tourStepsFor(mode), [mode]);
   const [index, setIndex] = useState(0);
   const [spot, setSpot] = useState<Box | null>(null);
@@ -147,15 +157,25 @@ export function ProductTour({ open, onClose, mode = "desktop", onShowPane }: Pro
     if (open) primaryRef.current?.focus({ preventScroll: true });
   }, [open, safeIndex]);
 
-  const close = useCallback(() => {
+  useEffect(() => {
+    if (!open || !step) return;
+    onStep?.(step.id);
+  }, [open, step, onStep]);
+
+  const dismiss = useCallback(() => {
     onShowPane?.(null);
-    onClose();
+    onClose("dismiss");
+  }, [onClose, onShowPane]);
+
+  const finish = useCallback(() => {
+    onShowPane?.(null);
+    onClose("finish");
   }, [onClose, onShowPane]);
 
   const next = useCallback(() => {
-    if (isLast) close();
+    if (isLast) finish();
     else setIndex((i) => i + 1);
-  }, [isLast, close]);
+  }, [isLast, finish]);
   const back = useCallback(() => setIndex((i) => Math.max(0, i - 1)), []);
 
   useEffect(() => {
@@ -163,7 +183,7 @@ export function ProductTour({ open, onClose, mode = "desktop", onShowPane }: Pro
     function onKeyDown(event: KeyboardEvent) {
       if (event.key === "Escape") {
         event.preventDefault();
-        close();
+        dismiss();
       } else if (event.key === "ArrowRight") {
         event.preventDefault();
         next();
@@ -174,7 +194,7 @@ export function ProductTour({ open, onClose, mode = "desktop", onShowPane }: Pro
     }
     window.addEventListener("keydown", onKeyDown);
     return () => window.removeEventListener("keydown", onKeyDown);
-  }, [open, next, back, close]);
+  }, [open, next, back, dismiss]);
 
   if (!open || !step) return null;
 
@@ -229,7 +249,7 @@ export function ProductTour({ open, onClose, mode = "desktop", onShowPane }: Pro
             {safeIndex + 1} of {steps.length}
           </span>
           {!isLast ? (
-            <button type="button" className="tourSkip" data-testid="tour-skip" onClick={close}>
+            <button type="button" className="tourSkip" data-testid="tour-skip" onClick={dismiss}>
               skip tour
             </button>
           ) : null}

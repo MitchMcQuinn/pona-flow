@@ -17,7 +17,8 @@ import { useChatSession } from "./chat/useChatSession";
 import { NavigationPanel } from "./components/NavigationPanel";
 import { TopBar } from "./components/TopBar";
 import { VisualizationPanel } from "./components/VisualizationPanel";
-import { ProductTour } from "./components/tour/ProductTour";
+import { ProductTour, type TourCloseReason } from "./components/tour/ProductTour";
+import { STARTER_SEQUENCE_NAME } from "./starterWorkflow";
 import {
   fetchAuditLog,
   fetchInFlightRuns,
@@ -221,13 +222,6 @@ export default function App() {
     setTourOpen(true);
   }, [state.me, showCreateSpaceModal, state.spaceId]);
 
-  const handleTourClose = useCallback(() => {
-    setTourOpen(false);
-    if (state.me?.onboardingTourSeen) return;
-    dispatch({ type: "ME_ONBOARDING_TOUR_SEEN", seen: true });
-    setOnboardingTourSeen(true).catch(() => undefined);
-  }, [state.me?.onboardingTourSeen]);
-
   const handleStartTour = useCallback(() => {
     // Swap the settings panel for the builder so the workbench step shows what it describes.
     dispatch({ type: "OPEN_BUILDER" });
@@ -283,6 +277,51 @@ export default function App() {
       (sequence) => sequence.kind !== "sequence" || allowed.has(sequence.attributiveLabel)
     );
   }, [state.nav.sequences, activeSpaceLabels]);
+
+  const selectStarterSequence = useCallback(() => {
+    // The read that Welcome runs is also named Welcome, and non-sequence rows
+    // pass through navSequences. Select the sequence, which is the runnable item.
+    const starter = navSequences.find(
+      (sequence) => sequence.kind === "sequence" && sequence.label === STARTER_SEQUENCE_NAME
+    );
+    if (!starter || state.nav.selectedSequenceId === starter.id) return;
+    setBuilderResult(null);
+    dispatch({ type: "SEQUENCE_SELECTED", sequenceId: starter.id });
+  }, [navSequences, state.nav.selectedSequenceId]);
+
+  const tourStepIdRef = useRef<string | null>(null);
+  const handleTourStep = useCallback(
+    (stepId: string) => {
+      tourStepIdRef.current = stepId;
+      if (stepId === "sequences" || stepId === "run" || stepId === "done") {
+        selectStarterSequence();
+      }
+    },
+    [selectStarterSequence]
+  );
+
+  useEffect(() => {
+    if (!tourOpen) return;
+    const stepId = tourStepIdRef.current;
+    if (stepId !== "sequences" && stepId !== "run" && stepId !== "done") return;
+    selectStarterSequence();
+  }, [tourOpen, navSequences, selectStarterSequence]);
+
+  const handleTourClose = useCallback(
+    (reason: TourCloseReason = "dismiss") => {
+      setTourOpen(false);
+      if (reason === "finish") {
+        // The first screen is the chat. Finishing the tour leaves the starter
+        // selected in the workbench, where the run button is.
+        setWorkbench("classic");
+        selectStarterSequence();
+      }
+      if (state.me?.onboardingTourSeen) return;
+      dispatch({ type: "ME_ONBOARDING_TOUR_SEEN", seen: true });
+      setOnboardingTourSeen(true).catch(() => undefined);
+    },
+    [state.me?.onboardingTourSeen, selectStarterSequence, setWorkbench]
+  );
 
   // Clicking a STEP node in the sequence design graph opens it in the builder for editing.
   // (The inspect panel is read-only, so node clicks route through the same seed flow as
@@ -996,6 +1035,7 @@ export default function App() {
       <ProductTour
         open={tourOpen}
         onClose={handleTourClose}
+        onStep={handleTourStep}
         mode={viewport.mode}
         onShowPane={handleTourShowPane}
       />

@@ -938,15 +938,39 @@ def create_space(
             ),
         )
         conn.commit()
-        return {
-            "id": sid,
-            "name": display_name,
-            "endpoint": endpoint_val,
-            "labels": [],
-            "is_private": False,
-            "description": description_val,
-            "creation_date": now,
-        }
+
+    # The space row is committed first. A graph outage must not undo that:
+    # the caller still has a space, and a later create of a different name
+    # can install the starter once the database answers.
+    try:
+        from .starter_workflow import install_starter_workflow
+
+        install_starter_workflow(sid)
+    except Exception as exc:
+        import sys
+
+        sys.stderr.write(
+            "starter-workflow: space "
+            + sid
+            + " was created without its starter ("
+            + type(exc).__name__
+            + ")\n"
+        )
+
+    labels: list[str] = []
+    try:
+        labels = fetch_space_record(sid).get("labels") or []
+    except Exception:
+        labels = []
+    return {
+        "id": sid,
+        "name": display_name,
+        "endpoint": endpoint_val,
+        "labels": labels,
+        "is_private": False,
+        "description": description_val,
+        "creation_date": now,
+    }
 
 
 def fetch_space_record(space_id: str) -> dict[str, Any]:

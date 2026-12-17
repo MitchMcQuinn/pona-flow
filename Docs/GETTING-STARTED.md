@@ -109,16 +109,19 @@ Once a space exists, you'll see three main areas:
 - **Center — Visualization:** see how a sequence is structured, or view results after a run.
 - **Right — Config / Builder:** build new queries, fill in parameters, or inspect details.
 
-### Step 5 — Run your first sequence (when one is available)
+### Step 5 — Run the starter sequence
 
-1. In the left panel, select a **sequence** under your space.
-2. If the sequence needs inputs, the right panel will ask for **parameters** — fill them in.
-3. Click **Run Sequence** in the top bar.
-4. Results appear in the center panel (as a graph, table, or text response depending on the
-  workflow).
+Every new space includes one sequence named **Welcome**, in the group **Getting started**.
+It returns a short hello and does not change your records. Running it is the first workflow.
 
-If you don't see any sequences yet, that's normal on a fresh instance — you or your admin
-may need to build them first (see "Common next steps" below).
+1. If the screen is the chat, press the **workbench** button in the top bar (the wrench).
+   The product tour does this for you when you press **finish**: Welcome stays selected.
+2. In the left panel, under **sequences**, select **Welcome**.
+3. Click **Run sequence** in the top bar.
+4. The center shows one row: `Welcome to pona flow. You just ran your first sequence.`
+
+You can build your own sequences later. Welcome is there so the first run does not wait
+on an empty list.
 
 ---
 
@@ -213,8 +216,10 @@ That's intentional on a new instance — you need at least one space to work. Cr
 any name; you can rename or add more later.
 
 **I don't see any sequences.**  
-Sequences must exist in the catalog and be **shared with your space** (via space labels) or
-built in the builder. A fresh instance often starts empty except for system templates.
+A new space includes **Welcome** under **Getting started**. Open the workbench (the wrench
+in the top bar) if you are looking at the chat. If Welcome is missing, the graph database
+was not reachable when the space was created. Bring that database up, then create another
+space.
 
 **Something failed when I ran a sequence.**  
 Note the error message, which step you were on, and what parameters you entered. Share that
