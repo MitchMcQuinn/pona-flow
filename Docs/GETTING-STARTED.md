@@ -95,15 +95,16 @@ Once a space exists, you'll see three main areas:
 
 ```text
 ┌─────────────────────────────────────────────────────────────┐
-│  Top bar — Run sequences, switch back to the builder        │
+│  Top bar — space name, run sequences, switch to the builder │
 ├──────────────┬──────────────────────────┬───────────────────┤
 │  Navigation  │  Visualization           │  Config / Builder   │
-│  (spaces,    │  (graphs and results)    │  (edit workflows, │
-│   sequences) │                          │   set parameters) │
+│  (sequences) │  (graphs and results)    │  (edit workflows, │
+│              │                          │   set parameters) │
 └──────────────┴──────────────────────────┴───────────────────┘
 ```
 
-- **Left — Navigation:** pick your space and browse **sequences**. One-step and multi-step
+- **Top bar:** the space name lists your spaces and ends with **create space**.
+- **Left — Navigation:** browse **sequences**. One-step and multi-step
   workflows share one list; multi-step sequences are marked with an icon.
 - **Center — Visualization:** see how a sequence is structured, or view results after a run.
 - **Right — Config / Builder:** build new queries, fill in parameters, or inspect details.
@@ -144,12 +145,12 @@ You don't need to memorize these on day one. They become familiar as you use the
 
 ### Create another space
 
-Use the **+** or **create space** control in the navigation panel when you need a separate
+Open the space name in the top bar and choose **create space** when you need a separate
 environment (e.g. one space per client or per internal team).
 
 ### Edit a space
 
-Open the space menu and choose **edit** to change its name or optional webhook endpoint.
+Open the gear in the top bar (space settings) to change the space name or optional webhook endpoint.
 
 ### Build a new workflow
 
