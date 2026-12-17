@@ -1,6 +1,7 @@
 import type { ReactNode } from "react";
 import type { MobilePane } from "../layout/ResizableDashboardLayout";
 import type { ViewportMode } from "../../hooks/useViewport";
+import { STARTER_SEQUENCE_NAME } from "../../starterWorkflow";
 
 export interface TourStep {
   id: string;
@@ -138,8 +139,9 @@ export const TOUR_STEPS: TourStep[] = [
     body: (
       <p>
         each sequence is a set of steps pona flow follows in order: look something up, save a
-        record, ask someone a question, wait a while, or talk to another service. choose a
-        sequence to see it, or press <strong>+</strong> to build a new one.
+        record, ask someone a question, wait a while, or talk to another service. this space
+        already includes <strong>{STARTER_SEQUENCE_NAME}</strong>, under Getting started. choose
+        it to run a one-step hello, or press <strong>+</strong> to build a new one.
       </p>
     )
   },
@@ -205,9 +207,10 @@ export const TOUR_STEPS: TourStep[] = [
     title: "ready to run",
     body: (
       <p>
-        pick a sequence and a <strong>run</strong> button appears up here. if the sequence needs
-        details from you, it pauses and asks instead of guessing. you can stop a run that is
-        still going at any time.
+        <strong>{STARTER_SEQUENCE_NAME}</strong> is selected, so a <strong>run</strong> button is
+        up here. after this tour, press it and the center shows a short hello. if a sequence
+        needs details from you, it pauses and asks instead of guessing. you can stop a run that
+        is still going at any time.
       </p>
     )
   },
@@ -230,8 +233,8 @@ export const TOUR_STEPS: TourStep[] = [
     body: (
       <>
         <p>
-          a good place to start: create a type for something you deal with every day, add a
-          record or two, then build a short sequence around it.
+          press finish, then press <strong>run sequence</strong>. {STARTER_SEQUENCE_NAME} answers
+          with one line and does not change your records. that is a workflow you can run.
         </p>
         <p className="muted">
           replay this tour any time from <strong>space settings → take the product tour</strong>.
