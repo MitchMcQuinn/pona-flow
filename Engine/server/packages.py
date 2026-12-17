@@ -27,7 +27,7 @@ from __future__ import annotations
 import sqlite3
 from typing import Any
 
-from . import catalog, embeddings, graph, spaces
+from . import catalog, embeddings, graph, spaces, transition_gate
 
 
 def _run_cypher_list(
@@ -127,6 +127,19 @@ def _catalog_labels_to_register(
     return out
 
 
+def _assert_transition_gates_enforced(*statement_lists: list[str]) -> None:
+    """Refuse a STEP transition whose condition the executor does not evaluate.
+
+    Checked before any catalog, graph, or entity write. A parameter gate and an
+    unconditional edge pass. ``cypher``, ``implicit``, and ``query`` do not.
+    """
+    for statements in statement_lists:
+        for statement in statements or []:
+            found = transition_gate.unevaluated_type_in_statement(statement)
+            if found:
+                raise ValueError(transition_gate.refusal_message(found))
+
+
 def execute_create_package(
     space_id: str,
     cypher_statements: list[str],
@@ -138,6 +151,7 @@ def execute_create_package(
     catalog_labels: list[str] | None = None,
 ) -> dict[str, Any]:
     """Run composed Cypher (Neo4j) and SQLite statements for a space."""
+    _assert_transition_gates_enforced(cypher_statements, sqlite_statements)
     _assert_attributive_labels_available(
         space_id, attributive_labels, attributive_label_owner_ids
     )
@@ -193,6 +207,10 @@ def execute_mutation_package(
     # ordinary MATCH…RETURN packages. ``declared`` names which parameter holds the
     # text/k when the author parameterized them (``vector_role``); reserved names
     # are the fallback for operations saved before that existed.
+    # A read may mention a stored condition_type while projecting edges. Only a
+    # write can persist a gate the executor does not evaluate.
+    if operation != "read":
+        _assert_transition_gates_enforced(cypher_statements, sqlite_statements)
     resolved = embeddings.resolve_search_params(
         space_id, cypher_statements, cypher_params, declared
     )

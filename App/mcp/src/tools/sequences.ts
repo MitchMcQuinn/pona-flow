@@ -244,12 +244,11 @@ export function registerSequenceTools(server: McpServer, config: McpConfig): voi
               "this branch fires."
           ),
         condition_type: z
-          .enum(["null", "parameter", "cypher", "implicit", "query"])
+          .enum(["null", "parameter"])
           .optional()
           .describe(
             "'null' always fires (default). 'parameter' gates on a boolean parameter — the " +
-              "usual way to branch. 'cypher' gates on an INSTANCE EXISTS predicate, " +
-              "'implicit' on a natural-language condition, 'query' on a referenced query."
+              "only gate that is evaluated. cypher, implicit, and query are not accepted."
           ),
         condition: z
           .string()

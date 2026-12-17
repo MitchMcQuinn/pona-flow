@@ -1300,7 +1300,7 @@ def _build_specs() -> dict[str, dict[str, Any]]:
                 "from_step": _labeled("must be the STEP the edge leaves.", required=True),
                 "to_step": _labeled("must be the STEP the edge enters.", required=True),
                 "relationship_label": _labeled("must be a lowercase name. It defaults to next."),
-                "condition_type": _enum(("null", "parameter", "cypher", "implicit", "query")),
+                "condition_type": _enum(("null", "parameter")),
                 "condition": _str("must be the condition expression."),
                 "condition_expected": _bool("must be true or false. Used when condition_type is parameter."),
             },
@@ -1382,7 +1382,7 @@ def align_payload(kind: str, payload: dict[str, Any]) -> None:
         _align_enum(payload, "traversal", ("downstream", "single"))
         _align_query(payload)
     if kind == "create_transition":
-        _align_enum(payload, "condition_type", ("null", "parameter", "cypher", "implicit", "query"))
+        _align_enum(payload, "condition_type", ("null", "parameter"))
     if kind == "update_chat_model":
         _align_enum(payload, "provider", ("platform", "anthropic", "openai", "gemini", "local_llm"))
     if kind == "update_embeddings":
@@ -1574,8 +1574,14 @@ def _rules(kind: str, payload: dict[str, Any], problems: list[str]) -> None:
             _fail(problems, "payload.credential", "is required when the provider is gemini.")
     elif kind == "create_transition":
         condition_type = str(payload.get("condition_type") or "null")
-        if condition_type in ("parameter", "cypher", "query") and not str(payload.get("condition") or "").strip():
-            _fail(problems, "payload.condition", f"is required when condition_type is {condition_type}.")
+        if condition_type == "parameter" and not str(payload.get("condition") or "").strip():
+            _fail(problems, "payload.condition", "is required when condition_type is parameter.")
+        if condition_type in ("cypher", "implicit", "query"):
+            _fail(
+                problems,
+                "payload.condition_type",
+                "is not evaluated. Use parameter to gate on a boolean, or null to always follow.",
+            )
 
 
 def _rules_query(payload: dict[str, Any], problems: list[str]) -> None:
