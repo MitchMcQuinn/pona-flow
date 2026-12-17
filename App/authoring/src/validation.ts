@@ -16,6 +16,7 @@ import type {
 } from "./types.js";
 import { instanceKeyRequiresValue } from "./instanceRules.js";
 import { isEntityConfigUpdate, isLabelOnlyDelete } from "./matchMode.js";
+import { isUnevaluatedTransitionType, unevaluatedTransitionMessage } from "./transitionGate.js";
 import { comparisonOperatorNeedsValue } from "./types.js";
 import {
   choiceConfigOf,
@@ -815,6 +816,16 @@ function validateClause(
             patternCount,
             "a relationship is missing its Cypher variable."
           );
+        }
+        if ((op === "create" || op === "update") && label === "STEP" && rel.alias_mode !== "reference") {
+          if (isUnevaluatedTransitionType(rel.condition_type)) {
+            pushPatternWarning(
+              warnings,
+              pi,
+              patternCount,
+              unevaluatedTransitionMessage(String(rel.condition_type))
+            );
+          }
         }
         if (op === "create" && label === "STEP" && rel.alias_mode !== "reference") {
           const hasLabel = (rel.attributive_label || "").trim();

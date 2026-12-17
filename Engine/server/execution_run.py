@@ -21,6 +21,8 @@ state machine:
      condition_parameter is set, gate on it: with a condition_expected boolean,
      follow only when the parameter's strict boolean value matches it (so two
      sibling edges branch on one parameter); otherwise fall back to truthy gating.
+     A cypher, implicit, or query gate is omitted at compose time, because those
+     types are not evaluated and must not be treated as unconditional.
 
 A step runs at most once, so a transition pointing back to an earlier step simply
 terminates — unless the package carries a ``loop`` descriptor. Then the enclosed

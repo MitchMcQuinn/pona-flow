@@ -638,13 +638,13 @@
         },
         "condition": {
           "type": "string",
-          "description": "Resolved guard string: natural language (implicit) or EXISTS subquery on INSTANCE (cypher). Emitted on the relationship as a condition property in composed Cypher."
+          "description": "For condition_type parameter, the boolean parameter name that gates a STEP transition. Emitted on the relationship as a condition property in composed Cypher."
         },
         "condition_type": {
           "type": "string",
-          "enum": ["null", "cypher", "implicit"],
+          "enum": ["null", "parameter"],
           "default": "null",
-          "description": "How to interpret condition. Use null when no relationship guard applies."
+          "description": "How to interpret condition on a STEP transition. null always follows. parameter gates on a boolean run value. cypher, implicit, and query are not accepted: the executor does not evaluate them."
         },
         "is_vectorized": {
           "type": "boolean",
@@ -652,7 +652,7 @@
         },
         "cypher_condition": {
           "$ref": "#/$defs/cypherConditionBuilder",
-          "description": "Declarative builder for cypher condition_type (INSTANCE EXISTS subquery)."
+          "description": "Stored predicate builder. It is not a STEP transition gate; cypher, implicit, and query conditions are refused when a transition is saved."
         },
         "required": {
           "type": "boolean",

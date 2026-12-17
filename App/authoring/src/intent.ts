@@ -18,6 +18,7 @@ import { ensureSchemaLabelProperties } from "./schemaRules.js";
 import { isLoopType, normalizeLoopConfig } from "./loopRules.js";
 import { normalizeAlias, normalizeAttributiveLabel, normalizeSchemaPropertyKey } from "./normalizeField.js";
 import { extractExactParameterRef } from "./parameterRefs.js";
+import { isUnevaluatedTransitionType, unevaluatedTransitionMessage } from "./transitionGate.js";
 import type {
   ConditionType,
   GraphNodeLabel,
@@ -565,6 +566,9 @@ export function buildStepTransitionQuery(
   intent: StepTransitionIntent,
   ids: MintedIds
 ): QueryObject {
+  if (isUnevaluatedTransitionType(intent.condition_type)) {
+    throw new Error(unevaluatedTransitionMessage(String(intent.condition_type)));
+  }
   const query = newQuery("create");
   query.id = ids.queryId;
   query.name = `${intent.from.attributive_label} -> ${intent.to.attributive_label}`;

@@ -29,6 +29,7 @@ from . import execution_loop
 from . import graph
 from . import sequence_scope
 from . import spaces
+from . import transition_gate
 
 # A sequence read query matches its initial STEP node by attributive_label, e.g.
 #   MATCH (alias:STEP { attributive_label: 'STEP_LABEL' }) RETURN *
@@ -403,6 +404,10 @@ def _build_step(
         # than after the fact keeps the relationship's attributive_label in hand,
         # which is the only way to tell two edges between the same pair apart.
         if allow_edge is not None and not allow_edge(node_id, edge):
+            continue
+        # cypher, implicit, and query are not evaluated. Leaving the edge in
+        # ``next`` with an empty condition_parameter makes it always fire.
+        if transition_gate.is_unevaluated_condition_type(edge.get("condition_type")):
             continue
         transition: dict[str, Any] = {
             "id": edge["target"],

@@ -32,6 +32,7 @@ from . import (
     schema_update,
     spaces,
     step_delete,
+    transition_gate,
 )
 from .auth import Principal
 from .http_utils import infer_node_label
@@ -77,7 +78,7 @@ Builder order inside one batch: schema, then the step, then create_transition, t
 - upsert_schema: {attributive_label, properties?: [{key, value_type, is_required?, is_key?, is_label?, is_indexed?, is_embedded?, format?, options?, default_value?}], is_vectorized?, description?, group_title?, schema_id?, update_existing?}. This saves a create-SCHEMA operation and runs it. The schema keeps attributive_label. Do not reuse that label as a STEP name, sequence entry_step, or operation name. The wrapping STEP is named create_<label>. Exactly one property is the instance display name (is_label true and is_required true); put it on the name-like field. If none is set, name, label, title, display_name, a key ending in _name/_label/_title, or the first string property is marked. An empty property list gets a name property. Pass schema_id and update_existing true to add properties on a schema that already exists. Retained properties keep their value type. Do not send a second create of that label.
 - upsert_query kind operation: {id?, name, kind: "operation", operation: create|read|update|delete, node_label: STEP|SCHEMA|INSTANCE, attributive_label?, schema_properties?, instance_properties?: [{key, value}], where?: [{property_key, operator?, value?}], return_items?: [{expression, alias?}], unwind?: {alias, expressions}, set_expressions?: [string], delete_targets?: [string], parameters?: [{name, value_type?, value?, is_required?}], limit?, vector_search?: {enabled, text?, k?, all_labels?}, http_step?, wait_step?, join_step?, operation_step?, add_as_sequence?, execute?, description?, group_title?}. Pass id only to update a saved operation. http_step, wait_step, join_step, and operation_step are mutually exclusive. execute runs a create INSTANCE or SCHEMA package after saving it. A create INSTANCE writes one row. Give the schema key a literal value or a $parameter. unwind is only for a read. To seed several rows, propose one executed create per row. A return alias may be a title; spaces and punctuation become underscores. In a return or SET expression, call the matched node n. A single new STEP is published as a one-step sequence unless add_as_sequence is false.
 - upsert_query kind sequence: {id?, name, kind: "sequence", entry_step, traversal?: downstream|single, parameters?: [{name, value}], loop?: {type, count?, condition?, source?, max_iterations?, delay_seconds?, collect?}, description?, group_title?}. entry_step is the STEP attributive_label the run starts at. downstream walks POINTS_TO. Pass id only to update a saved sequence.
-- create_transition: {from_step, to_step, relationship_label?, condition_type?: null|parameter|cypher|implicit|query, condition?, condition_expected?}. Both STEP nodes must already exist or be created earlier in this batch.
+- create_transition: {from_step, to_step, relationship_label?, condition_type?: null|parameter, condition?, condition_expected?}. null always follows. parameter gates on a boolean. cypher, implicit, and query are not accepted: they are not evaluated. Both STEP nodes must already exist or be created earlier in this batch.
 - update_space: {name, endpoint?, description?, dev_mode?}. name is the current name when you are only changing another field.
 - upsert_credential: {name, description?}. Do not send the secret. The user types it on the proposal.
 - update_chat_model: {role?: planner|surface|builder, provider?: platform|anthropic|openai|gemini|local_llm, model?, credential_name?, local_llm_base_url?, local_llm_config_id?, max_rounds?}. role defaults to planner. Do not send an API key. A cloud provider must name a credential that already exists.
@@ -103,7 +104,6 @@ When the batch creates an event, seeds rows, or a console someone fills in, one 
 _STEP_KINDS = ("http_step", "wait_step", "join_step", "operation_step")
 _NODE_LABELS = {"STEP", "SCHEMA", "INSTANCE"}
 _OPERATIONS = {"create", "read", "update", "delete"}
-_CONDITION_TYPES = {"null", "parameter", "cypher", "implicit", "query"}
 _CHAT_KEY_PROVIDERS = {"anthropic", "openai", "gemini"}
 
 
@@ -754,10 +754,9 @@ def validate_item(
         elif kind == "create_transition":
             if not str(payload.get("from_step") or "").strip() or not str(payload.get("to_step") or "").strip():
                 raise ValueError("from_step and to_step are required")
-            condition_type = str(payload.get("condition_type") or "null").strip().lower()
-            if condition_type not in _CONDITION_TYPES:
-                raise ValueError("condition_type must be null, parameter, cypher, implicit, or query")
-            payload["condition_type"] = condition_type
+            payload["condition_type"] = transition_gate.require_authorable_condition_type(
+                payload.get("condition_type")
+            )
         elif kind == "update_space":
             name = str(payload.get("name") or "").strip()
             if not name:
