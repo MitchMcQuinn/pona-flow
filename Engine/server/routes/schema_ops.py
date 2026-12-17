@@ -43,7 +43,7 @@ def _schema_update_args(
 
 @router.post("/api/schema/update")
 async def schema_update_apply(
-    request: Request, principal: Principal = Depends(auth.current_principal)
+    request: Request, principal: Principal = Depends(auth.current_principal_or_agent)
 ):
     body = await json_body(request)
     space_id, schema_id, attributive_label, schemata, is_vectorized = _schema_update_args(body)
@@ -61,7 +61,7 @@ async def schema_update_apply(
 
 @router.post("/api/schema/update/preview")
 async def schema_update_preview(
-    request: Request, principal: Principal = Depends(auth.current_principal)
+    request: Request, principal: Principal = Depends(auth.current_principal_or_agent)
 ):
     """Dry run for a SCHEMA update: validate the (add/delete-only) diff and report which
     sequences *would* be suspended, without persisting anything. Drives the confirmation
@@ -109,7 +109,7 @@ def _register_delete_routes(
 
     @router.post(f"{path_prefix}/preview", name=f"{kind}_delete_preview")
     async def delete_preview(
-        request: Request, principal: Principal = Depends(auth.current_principal)
+        request: Request, principal: Principal = Depends(auth.current_principal_or_agent)
     ):
         space_id, attributive_label = await _delete_args(
             request, principal, require_confirm=False
@@ -126,7 +126,7 @@ def _register_delete_routes(
 
     @router.post(path_prefix, name=f"{kind}_delete_execute")
     async def delete_execute(
-        request: Request, principal: Principal = Depends(auth.current_principal)
+        request: Request, principal: Principal = Depends(auth.current_principal_or_agent)
     ):
         space_id, attributive_label = await _delete_args(
             request, principal, require_confirm=True

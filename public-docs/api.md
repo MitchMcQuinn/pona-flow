@@ -96,7 +96,7 @@ Authorization: Bearer <clerk-session-jwt>
 
 ### 3.2 Agent API key
 
-Sequence discovery, sequence runs, and the runtime MCP gateway accept an agent key. Present it as either header:
+Sequence discovery, sequence runs, the runtime MCP gateway, and the authoring routes in [section 7](#7-authoring-http-api) accept an agent key. Present it as either header:
 
 ```http
 X-Pona-Flow-Key: stg_…
@@ -128,7 +128,7 @@ curl -sS -b "$HOME/.pona-flow-cookies" \
 }
 ```
 
-Omit `role_id` and the key receives the space's **Member** role: read STEP, SCHEMA, and INSTANCE, and run every sequence. Pass `role_id` to use a role whose `sequences` list names only the sequences that key may run. The seeded **Admin** role includes every flow and can manage the space.
+Omit `role_id` and the key receives the space's **Member** role: read STEP, SCHEMA, and INSTANCE, and run every sequence. That key can list and describe its space. It cannot save a package. Pass `role_id` for a role whose flows include `create:STEP` (and the other flows the tool checks) when the key should author. The seeded **Admin** role includes every flow and can manage the space. A `sequences` list on the role limits which sequences the key may run.
 
 ```bash
 curl -sS -b "$HOME/.pona-flow-cookies" \
@@ -144,13 +144,13 @@ The create response includes `role_id`. A later list returns `id`, `space_id`, `
 
 | Surface | Credential |
 | --- | --- |
-| Authoring routes in [section 7](#7-authoring-http-api) | Human session (`pona_session` / `Bearer pfs_…`, or a Clerk JWT) |
+| Authoring routes in [section 7](#7-authoring-http-api) | Agent key or human session |
 | `GET /api/spaces/{space_id}/sequences` and `POST …/run` | Agent key or human session |
 | `POST /api/spaces/{space_id}/mcp` | Agent key or human session |
 | `GET` and `POST` and `DELETE` `…/agent-keys` | Human session, and manage-space permission |
 | `POST /api/hooks/{ingest_token}` | The unguessable token in the path. No session and no agent key |
 
-The authoring MCP is a local stdio process (`App/mcp`). It sends `X-Pona-Flow-Key` from `PONA_FLOW_KEY` on every HTTP call. Authoring routes read a human session and do not accept that header. A client that sends only an agent key receives `401` and `{"error":"Not signed in."}` on those routes.
+The authoring MCP is a local stdio process (`App/mcp`). It sends `X-Pona-Flow-Key` from `PONA_FLOW_KEY` on every HTTP call. Those routes accept that key. The key belongs to one space, so the tools see and change only that space. Each route still checks the key's role: saving a package needs `create:STEP`, and the other writes need the flow named on that route. A key that lacks the flow receives `403`, for example `You are not permitted to create STEP in this space.` A missing key receives `401` and `{"error":"Not signed in."}`. A revoked or unknown key receives `401` and `{"error":"Invalid or revoked agent key."}`.
 
 For local development the engine can skip authentication when `PONA_FLOW_DISABLE_AUTH=1` (or `true` / `yes` / `on`) **and** the process is bound to loopback. The process refuses to start if that switch is set and the bind address is not loopback. With the switch on, authoring routes run as a local administrator and the agent-key header is unnecessary.
 
@@ -353,7 +353,7 @@ uses the same token and signature check, stores the body for the event builder, 
 
 ## 7. Authoring HTTP API
 
-These routes are what the visual builder and the authoring MCP use to configure a space. They authenticate a **human session** ([section 3.1](#31-human-session)). Send `space_id` on every write so the flow check runs against that space.
+These routes are what the visual builder and the authoring MCP use to configure a space. They accept an agent key (`X-Pona-Flow-Key` or `Bearer stg_…`) or a human session ([section 3.1](#31-human-session) and [section 3.2](#32-agent-api-key)). An agent key can act only in the space it belongs to. Send `space_id` on every write so the flow check runs against that space.
 
 The MCP does not ask a model to emit Cypher. It turns flat arguments into a package, then calls the routes below. A direct HTTP client sends the package the same way: arrays of Cypher strings, arrays of SQLite strings, parameter declarations, and a `builder_config` object. `builder_config` is the declarative snapshot the builder reopens. A row saved without it can still run; it cannot be edited back into the visual builder.
 

@@ -37,7 +37,7 @@ router = APIRouter()
 
 @router.post("/api/execute-create")
 async def execute_create(
-    request: Request, principal: Principal = Depends(auth.current_principal)
+    request: Request, principal: Principal = Depends(auth.current_principal_or_agent)
 ):
     body = await json_body(request)
     space_id = require_body_space_id(body)
@@ -91,7 +91,7 @@ async def execute_create(
 
 @router.post("/api/execute-query")
 async def execute_query(
-    request: Request, principal: Principal = Depends(auth.current_principal)
+    request: Request, principal: Principal = Depends(auth.current_principal_or_agent)
 ):
     body = await json_body(request)
     space_id = require_body_space_id(body)
@@ -171,7 +171,7 @@ async def sequence_compose(
 
 @router.post("/api/sequence/preview-parameters")
 async def sequence_preview_parameters(
-    request: Request, principal: Principal = Depends(auth.current_principal)
+    request: Request, principal: Principal = Depends(auth.current_principal_or_agent)
 ):
     body = await json_body(request)
     space_id = require_body_space_id(body)
