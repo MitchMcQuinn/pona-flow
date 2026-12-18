@@ -443,6 +443,25 @@ def _require_role_in_space(
     return rid
 
 
+def _space_default_role_id(conn: sqlite3.Connection, space_id: str) -> str:
+    """The role flagged ``is_default`` for this space.
+
+    A normal space has one: Member. If several are flagged, the name order picks
+    one stable id. A space with none is an error so a membership is never saved
+    without a role.
+    """
+    row = conn.execute(
+        "SELECT id FROM space_roles WHERE space_id = ? AND is_default = 1 "
+        "ORDER BY name LIMIT 1",
+        (space_id,),
+    ).fetchone()
+    if row is None or not str(row["id"] or "").strip():
+        raise ValueError(
+            "This space has no default role. Choose a role before inviting."
+        )
+    return str(row["id"])
+
+
 def is_space_owner(principal_id: str, space_id: str) -> bool:
     """Whether the principal is an active owner of the space."""
     pid = (principal_id or "").strip()
@@ -520,13 +539,22 @@ def add_member(
 
 
 def invite_member(space_id: str, email: str, role_id: str | None = None) -> dict[str, Any]:
-    """Create a pending invite by email, or link immediately if the user already exists."""
+    """Create a pending invite by email, or link immediately if the user already exists.
+
+    A blank ``role_id`` stores the space's ``is_default`` role (Member on a normal
+    space), so the person can read and run that space's workflows. A space with
+    no default role is refused and no membership row is written. An explicit
+    role id is stored as given.
+    """
     sid = (space_id or "").strip()
     em = (email or "").strip()
     if not sid or not em:
         raise ValueError("space_id and email are required")
+    explicit = (role_id or "").strip()
     with _connection() as conn:
-        rid = _require_role_in_space(conn, role_id, sid)
+        # An explicit id is validated and kept. A blank one is resolved only
+        # after the duplicate check, and only when a row is about to be saved.
+        rid = _require_role_in_space(conn, explicit, sid) if explicit else None
         # If the invitee already has an account, attach them directly as active.
         user = conn.execute(
             "SELECT id FROM users WHERE lower(email) = lower(?)", (em,)
@@ -539,6 +567,8 @@ def invite_member(space_id: str, email: str, role_id: str | None = None) -> dict
         ).fetchone()
         if existing is not None:
             raise ValueError("That principal is already a member or has a pending invite.")
+        if not rid:
+            rid = _space_default_role_id(conn, sid)
         member_id = id_generator.generate_id()
         if user is not None:
             conn.execute(
@@ -557,7 +587,13 @@ def invite_member(space_id: str, email: str, role_id: str | None = None) -> dict
             )
             status = "pending"
         conn.commit()
-        return {"id": member_id, "space_id": sid, "email": em, "status": status}
+        return {
+            "id": member_id,
+            "space_id": sid,
+            "email": em,
+            "status": status,
+            "role_id": rid,
+        }
 
 
 def claim_pending_invites(principal_id: str, email: str) -> int:
