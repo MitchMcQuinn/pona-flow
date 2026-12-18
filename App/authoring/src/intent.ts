@@ -233,13 +233,26 @@ function valueType(raw: string | undefined, fallback: ValueType = "string"): Val
 }
 
 /**
- * The flat tools have one node and no place to name it, so models write that node as `n`.
- * The builder variable comes from the schema label (`area`, `entity`). Rewrite a bare `n`
- * onto that variable. Letters inside words (`toInteger`, `coalesce`) stay put.
+ * The flat tools have one node and no place to name it. Models write that node as `n`,
+ * and the tool schema's example writes it as `n1` (`n1.name`). The MATCH variable comes
+ * from the schema label (`area`, `entity`), so either default has to be rewritten onto
+ * that variable or the run fails with "Variable `n1` not defined".
+ *
+ * `n1` is replaced before `n`, so the digit stays attached and is not read as a bare `n`.
+ * A longer identifier (`n12`, `toInteger`, `coalesce`) is an explicit name and stays put.
  */
 export function rewriteDefaultNodeAlias(expression: string, variable: string): string {
-  if (!expression || !variable || variable === "n") return expression;
-  return expression.replace(/(?<![A-Za-z0-9_])n(?![A-Za-z0-9_])/g, variable);
+  if (!expression || !variable) return expression;
+  const rewritten = replaceWholeIdentifier(expression, "n1", variable);
+  return replaceWholeIdentifier(rewritten, "n", variable);
+}
+
+function replaceWholeIdentifier(expression: string, name: string, variable: string): string {
+  if (name === variable) return expression;
+  return expression.replace(
+    new RegExp(`(?<![A-Za-z0-9_])${name}(?![A-Za-z0-9_])`, "g"),
+    () => variable
+  );
 }
 
 /** Column titles become Cypher aliases: "Living Boobas" → Living_Boobas. Collisions gain a suffix. */

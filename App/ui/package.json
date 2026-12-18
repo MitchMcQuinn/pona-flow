@@ -13,7 +13,7 @@
     "test:validator": "tsx ../../tests/regex-validator.mjs",
     "test:connector": "tsx ../../tests/connector-api-path.mjs",
     "test:authoring": "tsx ../../tests/authoring-parity.mjs && tsx ../../tests/schema-create-defaults.mjs && tsx ../../tests/schema-reserved-property-keys.mjs && tsx ../../tests/attributive-label-normalize.mjs && tsx ../../tests/create-attributive-labels.mjs && tsx ../../tests/create-instance-guard.mjs && tsx ../../tests/nav-orphan-one-step-wrap.mjs && tsx ../../tests/operation-create-mints-catalog-id.mjs && tsx ../../tests/operation-one-step-shared-title.mjs && tsx ../../tests/publish-step-as-sequence.mjs && tsx ../../tests/delete-label-only-compose.mjs && tsx ../../tests/delete-sole-target-autofill.mjs && tsx ../../tests/return-boolean-expression.mjs && tsx ../../tests/return-count-expression.mjs && tsx ../../tests/chat-intent-roundtrip.mjs",
-    "test:mcp": "tsx ../../tests/mcp-authoring-tools.mjs && tsx ../../tests/mcp-authoring-roundtrip.mjs && tsx ../../tests/instance-flat-create.mjs",
+    "test:mcp": "tsx ../../tests/mcp-authoring-tools.mjs && tsx ../../tests/mcp-authoring-roundtrip.mjs && tsx ../../tests/instance-flat-create.mjs && tsx ../../tests/read-alias-n1.mjs",
     "typecheck:composer": "tsc -p ../composer/tsconfig.json",
     "typecheck:validator": "tsc -p ../regex-validator/tsconfig.json",
     "typecheck:connector": "tsc -p ../connector/tsconfig.json",
