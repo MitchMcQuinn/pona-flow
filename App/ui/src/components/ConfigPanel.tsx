@@ -362,8 +362,13 @@ export function ConfigPanel({
               ) : null}
             </div>
           ) : null}
+          {composeError ? (
+            <p className="errorText sequenceComposeError" id="sequence-compose-error" role="alert">
+              {composeError}
+            </p>
+          ) : null}
           <h1>parameters</h1>
-          {inputParams.length === 0 ? (
+          {inputParams.length === 0 && !composeError ? (
             <p className="muted">
               inputs appear here as the sequence reaches steps that pause for them. run the sequence
               to begin.

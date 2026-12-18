@@ -164,6 +164,10 @@ async def sequence_compose(
         return execution.compose_and_store(space_id, query_id, owner_id=principal.user_id)
     except PermissionError as e:
         raise HTTPException(403, str(e))
+    except ValueError as e:
+        # A missing cycle, a second cycle, or a bad loop config is an authoring
+        # problem. Keep the message compose already raises; do not turn it into 500.
+        raise bad_request(str(e))
     except Exception as e:
         sys.stderr.write(f"sequence-compose error: {e}\n")
         raise HTTPException(500, str(e))

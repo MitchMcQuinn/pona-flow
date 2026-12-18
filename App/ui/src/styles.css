@@ -1698,6 +1698,11 @@ button:focus-visible {
   font-size: 12px;
 }
 
+.sequenceComposeError {
+  margin: 0 0 12px;
+  line-height: 1.45;
+}
+
 .chipRow {
   display: flex;
   flex-wrap: wrap;

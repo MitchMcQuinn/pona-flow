@@ -229,11 +229,17 @@ export default function App() {
   }, []);
 
   const showRunButton = useMemo(() => selectors.showRunButton(state), [state]);
-  const canRun = useMemo(() => selectors.canRun(state), [state]);
+  const canRun = useMemo(
+    () => selectors.canRun(state) && !composeError,
+    [state, composeError]
+  );
   const consoleEditorId = state.consoles.selectedConsoleId;
   const showVisualization = useMemo(
-    () => Boolean(consoleEditorId) || selectors.hasVisualizationContent(state, builderResult),
-    [state, builderResult, consoleEditorId]
+    () =>
+      Boolean(consoleEditorId) ||
+      Boolean(composeError) ||
+      selectors.hasVisualizationContent(state, builderResult),
+    [state, builderResult, consoleEditorId, composeError]
   );
   const showConfig = useMemo(
     () => (consoleEditorId ? false : selectors.hasConfigContent(state)),
@@ -797,6 +803,7 @@ export default function App() {
         }}
         showRunButton={chatMode ? false : showRunButton}
         canRun={canRun}
+        runUnavailableReason={composeError}
         running={state.run.status === "running"}
         onRun={handleRun}
         inFlightStatus={selectedInFlight?.status ?? null}
@@ -977,6 +984,7 @@ export default function App() {
               state={state}
               builderResult={builderResult}
               previewLoading={sequencePreviewLoading}
+              composeError={composeError}
               onClickNode={handleVisualNodeClick}
               onClickRelationship={handleVisualRelationshipClick}
               onResultNodeClick={handleSequenceResultNodeClick}
