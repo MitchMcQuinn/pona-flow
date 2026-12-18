@@ -122,6 +122,8 @@ interface VisualizationPanelProps {
   builderResult?: RunResult | null;
   /** True while the selected sequence's read query is still loading (holds a single loading state). */
   previewLoading?: boolean;
+  /** Compose refused this sequence. Shown where the graph would be, including a one-step loop. */
+  composeError?: string | null;
   onClickNode: (nodeId: string) => void;
   onClickRelationship: (relId: string) => void;
   /** Click handler for nodes in a displayed sequence/query result graph. */
@@ -130,10 +132,20 @@ interface VisualizationPanelProps {
   onResultRelationshipClick?: (relId: string) => void;
 }
 
+function SequenceComposeError({ message }: { message?: string | null }) {
+  if (!message) return null;
+  return (
+    <p className="errorText sequenceComposeError" data-testid="sequence-compose-error">
+      {message}
+    </p>
+  );
+}
+
 export function VisualizationPanel({
   state,
   builderResult,
   previewLoading = false,
+  composeError = null,
   onClickNode,
   onClickRelationship,
   onResultNodeClick,
@@ -259,6 +271,7 @@ export function VisualizationPanel({
       <section className="panel vizPanel">
         <div className="panel__body">
           <h1>result</h1>
+          <SequenceComposeError message={composeError} />
           <ResultView
             result={builderResult}
             onClickNode={onResultNodeClick}
@@ -275,7 +288,10 @@ export function VisualizationPanel({
     <section className="panel vizPanel">
       <div className="panel__body">
         <h1>visualization</h1>
-        {state.view.visualMode === "empty" ? <p className="muted">select a sequence to begin.</p> : null}
+        <SequenceComposeError message={composeError} />
+        {state.view.visualMode === "empty" && !composeError ? (
+          <p className="muted">select a sequence to begin.</p>
+        ) : null}
         {flowLoading ? <p className="muted">loading step flow...</p> : null}
         {state.sequence.error ? <p className="errorText">{state.sequence.error}</p> : null}
 

@@ -81,6 +81,8 @@ interface TopBarProps {
   onOpenWorkbench: () => void;
   showRunButton: boolean;
   canRun: boolean;
+  /** Why Run is disabled. Shown on the control when compose refused the sequence. */
+  runUnavailableReason?: string | null;
   running: boolean;
   onRun: () => void;
   inFlightStatus?: "active" | "pending" | "waiting" | null;
@@ -105,6 +107,7 @@ export function TopBar({
   onOpenWorkbench,
   showRunButton,
   canRun,
+  runUnavailableReason = null,
   running,
   onRun,
   inFlightStatus = null,
@@ -183,7 +186,12 @@ export function TopBar({
           <button
             className="btnPrimary topbarRunBtn"
             data-testid="topbar-run-btn"
-            aria-label="run sequence"
+            aria-label={
+              !canRun && runUnavailableReason
+                ? `run sequence unavailable. ${runUnavailableReason}`
+                : "run sequence"
+            }
+            title={!canRun && runUnavailableReason ? runUnavailableReason : undefined}
             onClick={onRun}
             disabled={!canRun}
           >
