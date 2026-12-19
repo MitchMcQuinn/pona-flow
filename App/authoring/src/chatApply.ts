@@ -290,16 +290,32 @@ function operationIntent(payload: Record<string, unknown>, name: string): Operat
       : undefined,
     limit: typeof payload.limit === "number" ? payload.limit : undefined,
     anchor_source: text(payload.anchor_source) === "existing" ? "existing" : undefined,
+    anchor_id: text(payload.anchor_id) || undefined,
     hops: Array.isArray(payload.hops)
       ? payload.hops.flatMap((entry) => {
           const row = asRecord(entry);
           if (!row || !text(row.relationship_label) || !text(row.target_label)) return [];
           const targetSource = text(row.target_source) === "new" ? "new" : "existing";
+          const properties = Array.isArray(row.properties)
+            ? row.properties.flatMap((prop) => {
+                const property = asRecord(prop);
+                if (!property || !text(property.key)) return [];
+                return [
+                  {
+                    key: text(property.key),
+                    value: property.value == null ? undefined : String(property.value),
+                    value_type: text(property.value_type) || undefined,
+                    is_required: Boolean(property.is_required),
+                  },
+                ];
+              })
+            : undefined;
           return [
             {
               relationship_label: text(row.relationship_label),
               target_label: text(row.target_label),
               target_source: targetSource as "new" | "existing",
+              target_id: text(row.target_id) || undefined,
               instance_properties: Array.isArray(row.instance_properties)
                 ? row.instance_properties.flatMap((prop) => {
                     const property = asRecord(prop);
@@ -307,6 +323,9 @@ function operationIntent(payload: Record<string, unknown>, name: string): Operat
                     return [{ key: text(property.key), value: property.value == null ? "" : String(property.value) }];
                   })
                 : undefined,
+              properties,
+              min_hops: typeof row.min_hops === "number" ? row.min_hops : undefined,
+              max_hops: typeof row.max_hops === "number" ? row.max_hops : undefined,
             },
           ];
         })

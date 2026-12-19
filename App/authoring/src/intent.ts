@@ -156,12 +156,40 @@ function callPolicyFromStep(step: {
   return out;
 }
 
+export interface HopPropertyIntent {
+  key: string;
+  /**
+   * INSTANCE link or read: a literal or exactly ``$name``.
+   * SCHEMA create: omit it. ``value_type`` is the contract stored on the type.
+   */
+  value?: string;
+  value_type?: string;
+  is_required?: boolean;
+  is_key?: boolean;
+  is_indexed?: boolean;
+}
+
 export interface HopIntent {
   relationship_label: string;
   target_label: string;
   /** existing matches a node already in the graph. new mints one. */
   target_source?: "new" | "existing";
+  /**
+   * Graph id of an existing target, or exactly ``$name``.
+   * Required when the target is an existing INSTANCE. A SCHEMA target may omit it
+   * and is matched by ``target_label``.
+   */
+  target_id?: string;
   instance_properties?: InstancePropertyIntent[];
+  /**
+   * Properties of the relationship. SCHEMA create: the type's contract (quantity
+   * as integer). INSTANCE create: values written onto the edge. Read: filters.
+   */
+  properties?: HopPropertyIntent[];
+  /** READ: shortest traversal of this relationship. With max_hops, a variable-length path. */
+  min_hops?: number;
+  /** READ: longest traversal of this relationship. */
+  max_hops?: number;
 }
 
 export interface OperationIntent {
@@ -174,6 +202,12 @@ export interface OperationIntent {
    * link attaches a POINTS_TO edge between two schemas that are already saved.
    */
   anchor_source?: "new" | "existing";
+  /**
+   * Graph id of an existing anchor, or exactly ``$name``.
+   * Required when the anchor is an existing INSTANCE. A SCHEMA anchor may omit it
+   * and is matched by ``attributive_label``. On a read it filters the anchor's id.
+   */
+  anchor_id?: string;
   /** Same-kind hops after the anchor: a relationship, then the target node. */
   hops?: HopIntent[];
   schema_properties?: SchemaPropertyIntent[];
@@ -238,12 +272,25 @@ function valueType(raw: string | undefined, fallback: ValueType = "string"): Val
  * from the schema label (`area`, `entity`), so either default has to be rewritten onto
  * that variable or the run fails with "Variable `n1` not defined".
  *
- * `n1` is replaced before `n`, so the digit stays attached and is not read as a bare `n`.
- * A longer identifier (`n12`, `toInteger`, `coalesce`) is an explicit name and stays put.
+ * A hop's target is `n2`, then `n3`, and so on. Those names are rewritten onto the
+ * target variables only when the package actually has that hop. A flat read has no
+ * hops, so `n2` stays `n2`.
+ *
+ * Higher numbers are replaced before `n1`, and `n1` before `n`, so the digit stays
+ * attached and is not read as a shorter name. A longer identifier (`n12`,
+ * `toInteger`, `coalesce`) is an explicit name and stays put.
  */
-export function rewriteDefaultNodeAlias(expression: string, variable: string): string {
+export function rewriteDefaultNodeAlias(
+  expression: string,
+  variable: string,
+  hopVariables: string[] = []
+): string {
   if (!expression || !variable) return expression;
-  const rewritten = replaceWholeIdentifier(expression, "n1", variable);
+  let rewritten = expression;
+  for (let index = hopVariables.length - 1; index >= 0; index -= 1) {
+    rewritten = replaceWholeIdentifier(rewritten, `n${index + 2}`, hopVariables[index]);
+  }
+  rewritten = replaceWholeIdentifier(rewritten, "n1", variable);
   return replaceWholeIdentifier(rewritten, "n", variable);
 }
 
@@ -337,7 +384,62 @@ function whereGroup(intent: OperationIntent): { operator: "AND"; items: WhereFil
         value: f.value ?? "",
       })
     );
+  const anchorId = (intent.anchor_id || "").trim();
+  if (anchorId && intent.operation !== "create" && !filters.some((filter) => filter.property_key === "id")) {
+    filters.unshift({ property_key: "id", operator: "=", value: anchorId });
+  }
   return filters.length ? { operator: "AND", items: filters } : undefined;
+}
+
+/** A SCHEMA hop back onto the anchor's own type is one node with a self-loop, not a second type. */
+function isSchemaSelfHop(intent: OperationIntent, hop: HopIntent): boolean {
+  if (intent.node_label !== "SCHEMA") return false;
+  const anchor = normalizeAttributiveLabel(intent.attributive_label || "");
+  const target = normalizeAttributiveLabel(hop.target_label);
+  return Boolean(anchor) && anchor === target;
+}
+
+function hopProperties(hop: HopIntent, kind: "schema" | "value"): PropertyBinding[] {
+  return (hop.properties || [])
+    .filter((prop) => (prop.key || "").trim())
+    .map((prop) => {
+      const key = normalizeSchemaPropertyKey(prop.key);
+      if (kind === "schema") {
+        return {
+          key,
+          value: prop.value ?? "",
+          schematic_properties: schematicFrom(prop),
+        };
+      }
+      return {
+        key,
+        value: prop.value ?? "",
+        ...(prop.value_type
+          ? {
+              schematic_properties: {
+                ...newSchematicProperties(),
+                value_type: valueType(prop.value_type),
+                is_required: Boolean(prop.is_required),
+              },
+            }
+          : {}),
+      };
+    });
+}
+
+function hopLength(hop: HopIntent): { min?: number; max?: number } | undefined {
+  if (hop.min_hops == null && hop.max_hops == null) return undefined;
+  if (
+    hop.min_hops != null &&
+    hop.max_hops != null &&
+    hop.min_hops > hop.max_hops
+  ) {
+    throw new Error("min_hops cannot be greater than max_hops.");
+  }
+  return {
+    ...(hop.min_hops != null ? { min: hop.min_hops } : {}),
+    ...(hop.max_hops != null ? { max: hop.max_hops } : {}),
+  };
 }
 
 /** Vector-search k: a count clamped into range, or a $name a sequence supplies. */
@@ -398,9 +500,12 @@ export function buildOperationQuery(intent: OperationIntent, ids: MintedIds): Qu
       throw new Error(`${stepKinds.join(", ")} are mutually exclusive.`);
     }
     const anchorExisting = intent.anchor_source === "existing";
+    const anchorId = (intent.anchor_id || "").trim();
     element.node.node_source = anchorExisting ? "existing" : "new";
     if (!anchorExisting) {
       element.node.id_binding = { key: "id", value: takeId() };
+    } else if (anchorId) {
+      element.node.id_binding = { key: "id", value: anchorId };
     }
     if (anchorExisting) {
       // The anchor is already saved. Hops below create the edge.
@@ -462,12 +567,25 @@ export function buildOperationQuery(intent: OperationIntent, ids: MintedIds): Qu
     }
   }
 
+  if ((intent.hops || []).length && intent.vector_search?.enabled === true) {
+    throw new Error(
+      "hops are not combined with vector search. Search names a record, then a later step walks."
+    );
+  }
+
   const path = clause.patterns[0].path;
+  const hopVariables: string[] = [];
   (intent.hops || []).forEach((hop, index) => {
     const relLabel = normalizeAttributiveLabel(hop.relationship_label);
     const targetLabel = normalizeAttributiveLabel(hop.target_label);
     const targetSource = hop.target_source === "new" ? "new" : "existing";
     const creating = intent.operation === "create";
+    const length = hopLength(hop);
+    if (length && intent.operation !== "read") {
+      throw new Error("min_hops and max_hops are only for a read.");
+    }
+    const self = creating && isSchemaSelfHop(intent, hop);
+    const targetId = (hop.target_id || "").trim();
     path.push({
       kind: "relationship",
       relationship: {
@@ -476,16 +594,32 @@ export function buildOperationQuery(intent: OperationIntent, ids: MintedIds): Qu
         type: "POINTS_TO",
         attributive_label: relLabel,
         condition_type: "null",
-        properties: [],
+        properties: hopProperties(hop, creating && intent.node_label === "SCHEMA" ? "schema" : "value"),
+        ...(length ? { length } : {}),
         ...(creating
           ? { id_binding: { key: "id", value: takeId() }, node_source: "new" as const }
           : { node_source: "existing" as const }),
       },
     });
+    if (self) {
+      path.push({
+        kind: "node",
+        node: {
+          variable,
+          alias_mode: "reference",
+          alias_ref: variable,
+          attributive_label: targetLabel,
+          properties: [],
+        },
+      });
+      return;
+    }
+    const targetVariable = aliasFor(`${targetLabel}_${index + 2}`, `n${index + 2}`);
+    hopVariables.push(targetVariable);
     path.push({
       kind: "node",
       node: {
-        variable: aliasFor(`${targetLabel}_${index + 2}`, `n${index + 2}`),
+        variable: targetVariable,
         alias_mode: "define",
         node_source: creating ? targetSource : "existing",
         attributive_label: targetLabel,
@@ -495,6 +629,18 @@ export function buildOperationQuery(intent: OperationIntent, ids: MintedIds): Qu
             : [],
         ...(creating && targetSource === "new"
           ? { id_binding: { key: "id", value: takeId() } }
+          : {}),
+        ...(creating && targetSource !== "new" && targetId
+          ? { id_binding: { key: "id", value: targetId } }
+          : {}),
+        ...(!creating && targetId
+          ? {
+              where_enabled: true,
+              where: {
+                operator: "AND" as const,
+                items: [{ property_key: "id", operator: "=" as const, value: targetId }],
+              },
+            }
           : {}),
       },
     });
@@ -506,13 +652,13 @@ export function buildOperationQuery(intent: OperationIntent, ids: MintedIds): Qu
     query.return = {
       distinct: false,
       items: returnItemAliases(intent.return_items || []).map((item) => ({
-        expression: rewriteDefaultNodeAlias(item.expression, variable),
+        expression: rewriteDefaultNodeAlias(item.expression, variable, hopVariables),
         ...(item.alias ? { alias: item.alias } : {}),
       })),
     };
     if (typeof intent.limit === "number") query.limit = { value: intent.limit };
     const unwindExpressions = (intent.unwind?.expressions || [])
-      .map((expression) => rewriteDefaultNodeAlias(String(expression || "").trim(), variable))
+      .map((expression) => rewriteDefaultNodeAlias(String(expression || "").trim(), variable, hopVariables))
       .filter(Boolean);
     const unwindAlias = normalizeAlias(intent.unwind?.alias || "");
     if (unwindAlias && unwindExpressions.length >= 2) {
@@ -533,14 +679,14 @@ export function buildOperationQuery(intent: OperationIntent, ids: MintedIds): Qu
   }
   if (intent.operation === "update") {
     query.set = (intent.set_expressions || []).map((expression) => ({
-      expression: rewriteDefaultNodeAlias(expression, variable),
+      expression: rewriteDefaultNodeAlias(expression, variable, hopVariables),
     }));
   }
   if (intent.operation === "delete") {
     query.delete = {
       detach: true,
       targets: (intent.delete_targets?.length ? intent.delete_targets : [variable]).map((target) =>
-        target.trim() === "n" ? variable : target
+        rewriteDefaultNodeAlias(target.trim(), variable, hopVariables)
       ),
     };
   }
@@ -554,7 +700,7 @@ export function mintedIdCount(intent: OperationIntent): number {
   let count = intent.anchor_source === "existing" ? 0 : 1;
   for (const hop of intent.hops || []) {
     count += 1;
-    if (hop.target_source === "new") count += 1;
+    if (hop.target_source === "new" && !isSchemaSelfHop(intent, hop)) count += 1;
   }
   return count;
 }
