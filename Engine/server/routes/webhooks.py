@@ -31,6 +31,7 @@ from .. import (
     external_triggers,
     rbac,
     sequence_service,
+    spaces,
 )
 from ..auth import Principal
 from ..http_utils import (
@@ -132,10 +133,19 @@ async def webhook_run_sequence(
     if not sid or not seq_id:
         raise bad_request("space_id and sequence_id are required")
     body = await json_body(request)
-    params = body.get("params")
-    if not isinstance(params, dict):
+    if "params" in body:
+        params = body.get("params")
+        if not isinstance(params, dict):
+            raise bad_request("params must be an object")
+    else:
         params = {}
     state_id = str(body.get("state_id") or "").strip() or None
+    # Superadmin access skips the space lookup, so an unknown id used to fall
+    # through to compose and answer HTTP 500. Keep the existing message.
+    try:
+        spaces.get_space_row(sid)
+    except ValueError as e:
+        raise HTTPException(404, str(e))
     if catalog.fetch_query_for_compose(seq_id, sid) is None:
         raise HTTPException(404, "sequence not found")
     auth.require_sequence_run(principal, sid, seq_id)
@@ -166,6 +176,12 @@ async def webhook_run_sequence(
         )
     except PermissionError as e:
         raise HTTPException(403, str(e))
+    except ValueError as e:
+        message = str(e)
+        if message.startswith("Unknown space id"):
+            raise HTTPException(404, message)
+        sys.stderr.write(f"sequence-webhook error: {e}\n")
+        raise HTTPException(500, message)
     except Exception as e:
         sys.stderr.write(f"sequence-webhook error: {e}\n")
         raise HTTPException(500, str(e))
