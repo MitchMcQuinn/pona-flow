@@ -15,6 +15,7 @@ import {
   collectStepCreateAttributiveLabels,
   isSingleNewStepCreate,
   isStepCreateQuery,
+  publishesAsRuntimeSequence,
   publishCreatedStepAsSequence,
   runCreate,
   saveQueryOperation,
@@ -507,10 +508,11 @@ export function registerOperationTools(server: McpServer, config: McpConfig): vo
       title: "Create operation",
       description:
         "Save a catalog query (read/create/update/delete of INSTANCE or SCHEMA) and auto-wrap " +
-        "it in a STEP so it can be used in a sequence. For create STEP (HTTP), " +
-        "this materializes the designed STEP in the graph. A single new STEP is published as a " +
-        "one-step sequence by default; a chain of STEPs is materialized only — use " +
-        "create_sequence to publish it. It does not save a factory that mints more STEPs. " +
+        "it in a STEP so it can be used in a sequence. A create-SCHEMA package defines a type " +
+        "and is not published as a runtime sequence unless add_as_sequence is true. For create " +
+        "STEP (HTTP), this materializes the designed STEP in the graph. A single new STEP is " +
+        "published as a one-step sequence by default; a chain of STEPs is materialized only — " +
+        "use create_sequence to publish it. It does not save a factory that mints more STEPs. " +
         "Describe the package with the intent arguments; the server assembles the QueryObject, " +
         "validates it, and resolves name collisions. hops adds a relationship: a schema link " +
         "(part contains part, with properties such as quantity), a record link (two existing " +
@@ -536,11 +538,13 @@ export function registerOperationTools(server: McpServer, config: McpConfig): vo
           .optional()
           .describe(
             "Wrap the STEP in a runnable one-step sequence. Defaults to true for a saved " +
-              "query and for a single new STEP. For create STEP this publishes the designed " +
-              "step only when the package is one new node with no hops; pass false to " +
-              "materialize a STEP-only building block. A multi-step create is never published " +
-              "this way — use create_sequence. For INSTANCE/SCHEMA/read/update/delete, pass " +
-              "false to save a STEP wrap without a nav sequence."
+              "query and for a single new STEP, and to false for a create-SCHEMA package " +
+              "that defines a type. For create STEP this publishes the designed step only " +
+              "when the package is one new node with no hops; pass false to materialize a " +
+              "STEP-only building block. A multi-step create is never published this way — " +
+              "use create_sequence. Pass true on a create-SCHEMA package to publish the type " +
+              "definition anyway. For other INSTANCE/read/update/delete packages, pass false " +
+              "to save a STEP wrap without a nav sequence."
           ),
         execute: z
           .boolean()
@@ -597,7 +601,7 @@ export function registerOperationTools(server: McpServer, config: McpConfig): vo
               name: args.name,
               groupTitle: args.group_title,
               description: args.description,
-              addAsSequence: args.add_as_sequence !== false,
+              addAsSequence: publishesAsRuntimeSequence(query, args.add_as_sequence),
             });
             return {
               ok: true,
@@ -623,7 +627,7 @@ export function registerOperationTools(server: McpServer, config: McpConfig): vo
         const saved = await saveQueryOperation(ctx, {
           name: args.name,
           runtimeEnabled: ctx.runtimeEnabled,
-          addAsSequence: args.add_as_sequence !== false,
+          addAsSequence: publishesAsRuntimeSequence(query, args.add_as_sequence),
           groupTitle: args.group_title,
           description: args.description,
         });
