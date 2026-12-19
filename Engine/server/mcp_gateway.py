@@ -370,6 +370,18 @@ async def _handle_mcp(scope: Any, receive: Any, send: Any) -> None:
         _space_desc_ctx.reset(desc_token)
 
 
+class _McpGatewayApp:
+    """ASGI wrapper so Starlette ``Route`` calls the gateway as an ASGI app.
+
+    A function endpoint is treated as ``request -> response``. The Streamable
+    HTTP transport needs the raw ASGI call so the unread body reaches the
+    session manager.
+    """
+
+    async def __call__(self, scope: Any, receive: Any, send: Any) -> None:
+        await _handle_mcp(scope, receive, send)
+
+
 # ---------------------------------------------------------------------------
 # Integration hooks (called from app.py)
 # ---------------------------------------------------------------------------
@@ -380,7 +392,7 @@ def mount(app: Any) -> None:
     global _session_manager
     if not MCP_AVAILABLE:
         return
-    from starlette.routing import Mount
+    from starlette.routing import Mount, Route
 
     server = _build_server()
     _session_manager = StreamableHTTPSessionManager(
@@ -390,7 +402,13 @@ def mount(app: Any) -> None:
         stateless=True,
         security_settings=_security_settings(),
     )
-    app.router.routes.append(Mount("/api/spaces/{space_id}/mcp", app=_handle_mcp))
+    gateway = _McpGatewayApp()
+    # Starlette Mount matches ``/mcp/`` (and subpaths) only. A POST to the
+    # printed URL ``/mcp`` would otherwise 307 to the trailing-slash path with
+    # an empty body, which curl without ``-L`` and some MCP clients drop.
+    # Serve the same handler on the bare path and keep the slash path working.
+    app.router.routes.append(Route("/api/spaces/{space_id}/mcp", endpoint=gateway))
+    app.router.routes.append(Mount("/api/spaces/{space_id}/mcp", app=gateway))
 
 
 @contextlib.asynccontextmanager
