@@ -25,6 +25,7 @@ import {
   fetchSequenceStatus,
   runSequenceExecution,
   setOnboardingTourSeen,
+  signOffSequence,
   stopSequenceExecution,
   updateMySettings,
   type ExecutionFinalResult
@@ -45,6 +46,12 @@ import uiPersistence from "./services/uiPersistence";
 import { useSequenceNav } from "./hooks/useSequenceNav";
 import { useSpacesLifecycle } from "./hooks/useSpacesLifecycle";
 import { navActivitySequenceIds } from "./state/inFlight";
+import {
+  isEventSignOff,
+  parkedWaitLabel,
+  signOffOutcomeFromResult,
+  type SignOffOutcome
+} from "./state/signOff";
 import { appReducer, initialState } from "./state/reducer";
 import { selectors } from "./state/selectors";
 import type { BuilderSeed, RunResult } from "./state/builder/types";
@@ -75,6 +82,8 @@ export default function App() {
   // clean for create, or freshly hydrated for edit, without leaking the prior session's state.
   const [sequenceBuilderKey, setSequenceBuilderKey] = useState(0);
   const [builderResult, setBuilderResult] = useState<RunResult | null>(null);
+  const [signOffOutcome, setSignOffOutcome] = useState<SignOffOutcome | null>(null);
+  const [signOffBusy, setSignOffBusy] = useState(false);
   const [builderSeed, setBuilderSeed] = useState<BuilderSeed | null>(null);
   const [, setBuilderEditOperationActive] = useState(false);
   const [exitEditOperationRequest] = useState(0);
@@ -89,6 +98,7 @@ export default function App() {
 
   function dismissVisualization() {
     setBuilderResult(null);
+    setSignOffOutcome(null);
     dispatch({ type: "VISUALIZATION_DISMISSED" });
   }
 
@@ -512,6 +522,10 @@ export default function App() {
     [state.inFlight, state.nav.selectedSequenceId]
   );
 
+  useEffect(() => {
+    setSignOffOutcome(null);
+  }, [state.nav.selectedSequenceId, state.spaceId]);
+
   const applyFinishedResult = useCallback(
     (
       result: { resolved?: Record<string, unknown>; final_result?: ExecutionFinalResult | null },
@@ -551,6 +565,56 @@ export default function App() {
     [showToast]
   );
 
+  const applyParkedResumeResult = useCallback(
+    (
+      result: {
+        decision?: unknown;
+        resolved?: Record<string, unknown>;
+        final_result?: ExecutionFinalResult | null;
+      },
+      toast: boolean
+    ) => {
+      const outcome = signOffOutcomeFromResult(result);
+      setSignOffOutcome(outcome);
+      const final = result.final_result ?? null;
+      const responseBody =
+        final && final.kind === "response" ? String(final.response ?? "").trim() : "";
+      if (
+        final &&
+        (final.kind === "graph" ||
+          final.kind === "table" ||
+          (final.kind === "response" && responseBody))
+      ) {
+        applyFinishedResult(result, toast);
+        return;
+      }
+      const rows = [
+        { name: "decision", value: outcome.decision },
+        { name: "branch", value: outcome.branch },
+        ...Object.entries(outcome.resolved)
+          .filter(([name]) => name !== "decision")
+          .map(([name, value]) => ({
+            name,
+            value:
+              value === null || value === undefined
+                ? ""
+                : typeof value === "object"
+                  ? JSON.stringify(value)
+                  : String(value)
+          }))
+      ];
+      dispatch({ type: "RESPONSE_VALUES_UPDATED", values: outcome.resolved });
+      setBuilderResult({
+        kind: "table",
+        columns: ["name", "value"],
+        rows
+      });
+      dispatch({ type: "RUN_SUCCEEDED", runId: `${Date.now()}`, result: null });
+      if (toast) showToast(`sign-off ${outcome.decision}: ${outcome.branch}`);
+    },
+    [applyFinishedResult, showToast]
+  );
+
   const trackedRunRef = useRef<{ sequenceId: string; stateId: string } | null>(null);
 
   useEffect(() => {
@@ -585,8 +649,8 @@ export default function App() {
         const key = `${tracked.stateId}:${status.status}`;
         if (lastPolledResultRef.current === key) return;
         lastPolledResultRef.current = key;
-        if (status.status === "inactive" && "final_result" in status) {
-          applyFinishedResult(status, true);
+        if (status.status === "inactive") {
+          applyParkedResumeResult(status, true);
         } else if (status.status === "cancelled") {
           dispatch({ type: "RUN_SUCCEEDED", runId: `${Date.now()}`, result: null });
         }
@@ -600,7 +664,7 @@ export default function App() {
       cancelled = true;
       window.clearInterval(id);
     };
-  }, [state.spaceId, state.nav.selectedSequenceId, applyFinishedResult]);
+  }, [state.spaceId, state.nav.selectedSequenceId, applyFinishedResult, applyParkedResumeResult]);
 
   async function handleRun() {
     if (!state.nav.selectedSequenceId || !state.spaceId || !canRun) return;
@@ -628,6 +692,7 @@ export default function App() {
     // STEP payload edits (Wait kind, bindings) are in the package, not a stale state row.
     if (!isResume) {
       dispatch({ type: "RUN_INPUTS_RESET" });
+      setSignOffOutcome(null);
     }
     dispatch({ type: "RUN_REQUESTED" });
     try {
@@ -749,8 +814,49 @@ export default function App() {
       return;
     }
     trackedRunRef.current = null;
+    setSignOffOutcome(null);
     dispatch({ type: "RUN_SUCCEEDED", runId: `${Date.now()}`, result: null });
     showToast("sequence stopped");
+  }
+
+  async function handleSignOff(decision: "approved" | "rejected", comment: string) {
+    if (!state.spaceId || !selectedInFlight?.state_id || !isEventSignOff(selectedInFlight)) return;
+    setSignOffBusy(true);
+    try {
+      const result = await signOffSequence(state.spaceId, {
+        stateId: selectedInFlight.state_id,
+        decision,
+        comment
+      });
+      if (result.status === "error") {
+        showToast(result.message, "error");
+        return;
+      }
+      try {
+        const runs = await fetchInFlightRuns(state.spaceId);
+        dispatch({ type: "IN_FLIGHT_UPDATED", runs });
+      } catch {
+        /* nav poll will catch up */
+      }
+      if (result.status === "inactive") {
+        trackedRunRef.current = null;
+        applyParkedResumeResult(result, true);
+        return;
+      }
+      if (result.status === "waiting" || result.status === "pending") {
+        dispatch({ type: "RUN_SUCCEEDED", runId: `${Date.now()}`, result: null });
+        return;
+      }
+      if (result.status === "cancelled") {
+        trackedRunRef.current = null;
+        dispatch({ type: "RUN_SUCCEEDED", runId: `${Date.now()}`, result: null });
+        showToast("sequence stopped");
+      }
+    } catch (error: unknown) {
+      showToast(error instanceof Error ? error.message : "sign-off failed", "error");
+    } finally {
+      setSignOffBusy(false);
+    }
   }
 
   if (noAccess) {
@@ -1064,6 +1170,20 @@ export default function App() {
             onLogout={handleLogout}
             executionPackage={composedSequence?.package ?? null}
             composeError={composeError}
+            parkedWaitLabel={parkedWaitLabel(selectedInFlight, {
+              eventName:
+                selectedInFlight?.event_name ||
+                state.events.items.find((event) => event.id === selectedInFlight?.event_id)?.name,
+              stepName:
+                selectedInFlight?.step_name ||
+                state.sequence.definition?.stepGraph.nodes.find(
+                  (node) => node.id === selectedInFlight?.step_id
+                )?.attributive_label
+            })}
+            signOffOpen={isEventSignOff(selectedInFlight)}
+            signOffBusy={signOffBusy}
+            signOffOutcome={signOffOutcome}
+            onSignOff={handleSignOff}
           />
         }
       />

@@ -18,6 +18,7 @@ from .. import (
     execution_workers,
     execution_wait,
     packages,
+    signoff,
     scheduler,
     schema_currency,
 )
@@ -292,7 +293,14 @@ def sequence_status(
             "queue": (progress or {}).get("queue") or [],
         }
     elif status == "waiting":
-        body = execution_wait.waiting_payload(sid, wait or {})
+        queue = (progress or {}).get("queue") if isinstance((progress or {}).get("queue"), list) else []
+        step_id = str(queue[0]) if queue else None
+        body = execution_wait.waiting_payload(sid, wait or {}, step_id=step_id)
+        view = signoff.waiting_view(row)
+        if view.get("event_name"):
+            body["event_name"] = view.get("event_name")
+        if view.get("step_name"):
+            body["step_name"] = view.get("step_name")
     else:
         body = {
             "status": status,
@@ -302,6 +310,49 @@ def sequence_status(
         }
     # A parameter stored as NaN or Infinity must not make this run's status 500.
     return json_safe(body)
+
+
+@router.post("/api/sequence/sign-off")
+async def sequence_sign_off(
+    request: Request, principal: Principal = Depends(auth.current_principal)
+):
+    """Approve or reject a run parked on an event wait, then return its outcome."""
+    body = await json_body(request)
+    space_id = require_body_space_id(body)
+    auth.require_space_access(principal, space_id)
+    state_id = str(body.get("state_id") or "").strip()
+    if not state_id:
+        raise bad_request("state_id is required")
+    stored = catalog.fetch_state_package(state_id)
+    stored_space = str(
+        (stored or {}).get("package", {}).get("space_id") or ""
+    ).strip()
+    if not stored or stored_space != space_id:
+        raise HTTPException(404, "state not found")
+    if not principal.is_superadmin:
+        seq_id = str((stored or {}).get("package", {}).get("sequence_query_id") or "").strip()
+        if seq_id:
+            auth.require_sequence_run(principal, space_id, seq_id)
+    try:
+        signoff.normalize_decision(body.get("decision"))
+        signoff.parked_event_wait(stored)
+    except ValueError as e:
+        raise bad_request(str(e))
+    try:
+        return await execution_workers.run(
+            signoff.sign_off_run,
+            space_id,
+            state_id,
+            body.get("decision"),
+            str(body.get("comment") or "").strip() or None,
+        )
+    except PermissionError as e:
+        raise HTTPException(403, str(e))
+    except ValueError as e:
+        raise bad_request(str(e))
+    except Exception as e:
+        sys.stderr.write(f"sequence-sign-off error: {e}\n")
+        raise HTTPException(500, str(e))
 
 
 @router.post("/api/sequence/stop")
