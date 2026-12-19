@@ -11,6 +11,7 @@ from .. import (
     auth,
     catalog,
     config,
+    execution_compose,
     execution_loop,
     operation_delete,
     schema_workflow,
@@ -81,6 +82,20 @@ async def queries_upsert(
         # becomes a runnable STEP once wrapped. Gate it like /api/execute-create so an agent
         # key that may only *run* sequences cannot author new ones.
         auth.require_flow(principal, space_id, "create", "STEP")
+        # create_sequence / update_sequence persist through this upsert. Refuse a
+        # for/while name the run could never resolve, with the same reason compose
+        # already raises. Count-cap refusal stays above; a missing cycle still saves.
+        if kind == "sequence":
+            undeclared = execution_compose.for_while_undeclared_name_save_problem(
+                space_id,
+                query_id=row_id,
+                cypher=[str(s) for s in cypher],
+                parameters=parameters if isinstance(parameters, list) else [],
+                loop_config=loop_config_raw,
+                builder_config=builder_config_raw,
+            )
+            if undeclared:
+                raise bad_request(undeclared)
         # A sequence's catalog name is the workspace title. On create it also becomes
         # the wrapping STEP attributive_label, so reject names already used by another
         # sequence in any space that shares this space's graph. A later rename may
