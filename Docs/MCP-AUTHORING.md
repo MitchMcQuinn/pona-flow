@@ -113,8 +113,11 @@ flowchart TD
 A sequence's read Cypher matches STEP nodes **by attributive_label at run time**, and a
 transition attaches to STEP nodes **by graph id**. Both need their nodes to already exist.
 
-- **INSTANCE / SCHEMA / read / update / delete:** saving a catalog query auto-wraps a STEP
+- **INSTANCE / read / update / delete:** saving a catalog query auto-wraps a STEP
   (and, by default, a one-step sequence). That wrap is what later sequences MATCH.
+- **Create SCHEMA:** saving the package auto-wraps a STEP and does not publish a runtime
+  sequence. A type definition is not an agent tool. Pass `add_as_sequence=true` to publish
+  one anyway.
 - **Create STEP (HTTP / Wait / Join / Operation):** `create_operation` materializes the designed STEP.
   A **single new STEP** (no hops) is published as a one-step sequence by default. A chain
   of STEPs is materialized only — call `create_sequence` after the transitions exist. It
@@ -172,7 +175,7 @@ already taken.
 
 | Tool | Effect |
 |---|---|
-| `create_operation` | INSTANCE/SCHEMA/read/update/delete: saves a catalog query, auto-wraps a STEP, and (by default) a one-step sequence. Create STEP: materializes the designed STEP. A single new STEP is published as a one-step sequence by default; a chain is materialized only (`create_sequence` publishes it). Agents can pass `add_as_sequence=false`. `execute=true` also runs a create INSTANCE/SCHEMA package (create STEP always materializes). |
+| `create_operation` | INSTANCE/read/update/delete: saves a catalog query, auto-wraps a STEP, and (by default) a one-step sequence. Create SCHEMA: saves the type and wraps a STEP, and does not publish a runtime sequence unless `add_as_sequence=true`. Create STEP: materializes the designed STEP. A single new STEP is published as a one-step sequence by default; a chain is materialized only (`create_sequence` publishes it). Agents can pass `add_as_sequence=false`. `execute=true` also runs a create INSTANCE/SCHEMA package (create STEP always materializes). |
 | `update_operation` | Recompiles and overwrites a package in place. The catalog name always saves and is shared with the paired one-step sequence title; the wrap STEP label follows only when the name is free and no multi-step sequence MATCHES the current wrap. Returns `wrap_retargeted` / `wrap_label`. |
 | `create_step_transition` | Writes a `POINTS_TO` edge between two existing STEP nodes, optionally conditional. |
 | `create_sequence` | Saves a runnable sequence starting at an existing STEP node. Optional `parameters` bake values into STEP inputs for this sequence only. |

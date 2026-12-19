@@ -161,10 +161,29 @@ def _wrap_step(space_id: str, operation_id: str, label: str) -> None:
     )
 
 
+def _is_schema_create(op: dict) -> bool:
+    """A create-SCHEMA package defines a type. It is not a runtime tool."""
+    if str(op.get("operation") or "").strip().lower() != "create":
+        return False
+    config = op.get("builder_config")
+    query = config.get("query") if isinstance(config, dict) else None
+    match = query.get("match") if isinstance(query, dict) else None
+    if isinstance(match, list) and match and isinstance(match[0], dict):
+        if str(match[0].get("label") or "") == "SCHEMA":
+            return True
+    return False
+
+
 def publish_operation_sequence(space_id: str, operation_id: str) -> str:
-    """Wrap an operation as a one-step sequence and register its label. Idempotent."""
+    """Wrap an operation as a one-step sequence and register its label. Idempotent.
+
+    A create-SCHEMA operation defines a type. Filing it would list a tool that
+    takes no record inputs and returns the SCHEMA node, so this leaves it unwrapped.
+    """
     op = catalog.fetch_query_for_compose(operation_id, space_id)
     if op is None or str(op.get("kind") or "") != "operation":
+        return ""
+    if _is_schema_create(op):
         return ""
     label = str(op.get("name") or "").strip()
     if not label:

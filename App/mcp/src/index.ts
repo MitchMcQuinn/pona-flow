@@ -37,8 +37,10 @@ Vocabulary:
 
 Build order (this matters — each stage depends on the previous one existing):
 1. create_operation for each step.
-   For INSTANCE/SCHEMA/read/update/delete: saves a catalog query, auto-wraps a STEP, and (by
-   default) a one-step sequence.
+   For INSTANCE/read/update/delete: saves a catalog query, auto-wraps a STEP, and (by
+   default) a one-step sequence. A create-SCHEMA package defines a type: it saves the
+   query and wraps a STEP, and does not publish that type definition as a runtime
+   sequence unless add_as_sequence is true.
    For create STEP (HTTP / Wait / Join / Operation): materializes that STEP in the graph. A single new STEP
    is published as a one-step sequence by default (add_as_sequence=false for a STEP-only
    building block). A chain of STEPs is materialized only — call create_sequence after the
