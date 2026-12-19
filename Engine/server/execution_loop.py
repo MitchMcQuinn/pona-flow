@@ -121,6 +121,23 @@ def normalize_loop_config(raw: Any) -> dict[str, Any]:
     return out
 
 
+def for_while_undeclared_name_reason(parameter: str) -> str:
+    """The compose-time reason a for/while condition names an unknown value."""
+    return (
+        f"for/while tests {parameter!r}, which is not a parameter of this sequence "
+        "or a RETURN alias projected by any of its steps."
+    )
+
+
+def is_for_while_undeclared_name_error(message: str) -> bool:
+    """True when ``message`` is the undeclared for/while name refusal."""
+    text = str(message or "")
+    return "for/while tests " in text and (
+        "is not a parameter of this sequence or a RETURN alias projected by any of its steps."
+        in text
+    )
+
+
 def iteration_limit_problem(raw: Any) -> str | None:
     """Return a save-time iteration problem without needing a composed step graph."""
     config = normalize_loop_config(raw)
@@ -202,10 +219,7 @@ def validate_loop_config(
         if not parameter:
             problems.append("A for/while loop needs a parameter to test.")
         elif parameter not in available:
-            problems.append(
-                f"for/while tests {parameter!r}, which is not a parameter of this sequence "
-                "or a RETURN alias projected by any of its steps."
-            )
+            problems.append(for_while_undeclared_name_reason(parameter))
         if str(condition.get("operator") or "") not in COMPARISON_OPERATORS:
             problems.append("A for/while loop needs a comparison operator.")
     elif loop_type == "for_each":

@@ -668,6 +668,101 @@ class _StepWalk:
             yield node_id, entity
 
 
+def loop_referenceable_names_for_sequence(
+    space_id: str, seq: dict[str, Any]
+) -> set[str]:
+    """Names a loop condition may test, using the same walk compose uses.
+
+    Works for a sequence that is not saved yet: ``seq`` only needs ``cypher``,
+    ``parameters``, and ``builder_config``. Cycle analysis is skipped so a
+    count loop without a back-edge can still be saved.
+    """
+    sid = (space_id or "").strip()
+    row = seq if isinstance(seq, dict) else {}
+    walk = _StepWalk(sid, str(row.get("id") or ""))
+    scope = sequence_scope.resolve_sequence_scope(row)
+    walk.enqueue_scope(scope, row.get("cypher") or [])
+    traverse = scope.get("mode") == sequence_scope.MODE_OPEN
+
+    steps: dict[str, dict[str, Any]] = {}
+    available_parameters: list[dict[str, Any]] = []
+    query_cache: dict[str, dict[str, Any] | None] = {}
+
+    def fetch_query(query_id: str) -> dict[str, Any] | None:
+        qid = (query_id or "").strip()
+        if not qid:
+            return None
+        if qid not in query_cache:
+            query_cache[qid] = catalog.fetch_query_for_compose(qid, sid)
+        return query_cache[qid]
+
+    for node_id, entity in walk.steps():
+        steps[node_id] = _build_step(
+            node_id, entity, walk.adjacency, fetch_query, walk.allow_edge
+        )
+        payload = entity.get("payload") or {}
+        aliases = _step_return_aliases(payload, fetch_query)
+        if aliases:
+            available_parameters.append(
+                {
+                    "step_id": node_id,
+                    "label": str(entity.get("attributive_label") or ""),
+                    "aliases": aliases,
+                }
+            )
+        if traverse:
+            walk.enqueue_targets(node_id)
+
+    in_scope = set(steps.keys())
+    for step in steps.values():
+        step["next"] = [
+            transition
+            for transition in step.get("next") or []
+            if transition.get("id") in in_scope
+        ]
+
+    execution_contract.attach_decision_inputs(
+        list(steps.values()), _aliases_by_step(available_parameters)
+    )
+    return _loop_referenceable_names(row, steps, available_parameters)
+
+
+def for_while_undeclared_name_save_problem(
+    space_id: str,
+    *,
+    query_id: str,
+    cypher: list[Any],
+    parameters: list[Any],
+    loop_config: Any,
+    builder_config: Any = None,
+) -> str | None:
+    """Save-time refusal when a for/while condition tests an undeclared name.
+
+    Count-cap problems stay with :func:`execution_loop.iteration_limit_problem`.
+    A missing cycle is still allowed at save, matching the count-loop rule.
+    """
+    config = execution_loop.normalize_loop_config(loop_config)
+    if config.get("type") != "for_while":
+        return None
+    parameter = str((config.get("condition") or {}).get("parameter") or "").strip()
+    if not parameter:
+        return None
+    names = loop_referenceable_names_for_sequence(
+        space_id,
+        {
+            "id": query_id,
+            "kind": "sequence",
+            "cypher": cypher,
+            "parameters": parameters if isinstance(parameters, list) else [],
+            "builder_config": builder_config if isinstance(builder_config, dict) else {},
+            "loop_config": loop_config,
+        },
+    )
+    if parameter not in names:
+        return execution_loop.for_while_undeclared_name_reason(parameter)
+    return None
+
+
 def compose_execution_package(space_id: str, sequence_query_id: str) -> dict[str, Any]:
     """
     Build an EXECUTION package for a sequence by walking its STEP chain.
