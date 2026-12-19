@@ -38,7 +38,10 @@ import {
   sanitizeAttributiveLabelInput,
   parseSequenceParameterValues,
   serializeSequenceParameterValues,
-  sequenceEntryPointWarnings
+  sequenceEntryPointWarnings,
+  buildAddNextStepQuery,
+  includeFollowingStepsInSequence,
+  stepCreateHasRelationships
 } from "@pona-flow/authoring";
 import type { LoopCollectItem, LoopComparisonOperator, LoopConfig, LoopType, QueryObject } from "@pona-flow/authoring";
 import type { BuilderSeed, RunResult } from "../../state/builder/types";
@@ -46,6 +49,7 @@ import {
   loadStepNodeIntoQuery,
   loadStepRelationshipIntoQuery
 } from "../../state/builder/stepEntityLoad";
+import { setReadTraversal } from "../../state/builder/queryHelpers";
 import { AdvancedOptions } from "./AdvancedOptions";
 import { LivePreview } from "./LivePreview";
 import {
@@ -211,10 +215,16 @@ function EditOperationActions({
 
 function MutationRunActions({
   onResult,
-  onSequenceCreated
+  onSequenceCreated,
+  addNextStepSequenceId,
+  addNextStepFromLabel,
+  onAddNextStepDone
 }: {
   onResult?: (result: RunResult) => void;
   onSequenceCreated?: (sequenceId: string) => void;
+  addNextStepSequenceId?: string | null;
+  addNextStepFromLabel?: string | null;
+  onAddNextStepDone?: () => void;
 }) {
   const { state, dispatch } = useBuilder();
   const { showToast } = useToast();
@@ -223,6 +233,11 @@ function MutationRunActions({
   const [showCreateModal, setShowCreateModal] = useState(false);
   const op = state.query.operation;
   const clauseLabel = state.query.match[0]?.label;
+  const addingNextStep = Boolean(
+    addNextStepSequenceId &&
+      isStepCreateQuery(state.query) &&
+      stepCreateHasRelationships(state.query)
+  );
   const showRunButton = builderSelectors.showRunButton(state);
   const canRun = builderSelectors.canCreate(state);
   const canSaveOp = builderSelectors.canSaveOperation(state);
@@ -230,15 +245,20 @@ function MutationRunActions({
   // Hops belong on Create STEP (the run button); an existing STEP already has a
   // one-step sequence. The run button itself is hidden until the match has a hop.
   const showSaveAsSequence =
-    !isStepCreateQuery(state.query) || isSingleNewStepCreate(state.query);
+    !addingNextStep && (!isStepCreateQuery(state.query) || isSingleNewStepCreate(state.query));
 
   if (op !== "create") return null;
 
   async function onRun() {
     setBusy(true);
-    dispatch({ type: "SET_STATUS", message: `running ${op}…`, kind: "info" });
+    dispatch({
+      type: "SET_STATUS",
+      message: addingNextStep ? "adding step to sequence…" : `running ${op}…`,
+      kind: "info"
+    });
     try {
       if (op === "create") {
+        const newStepLabel = collectStepCreateAttributiveLabels(state.query)[0] || "";
         const result = await runCreate(state);
         const graphResult = createResponseToRunResult(result);
         if (graphResult) onResult?.(graphResult);
@@ -254,6 +274,18 @@ function MutationRunActions({
           } else {
             refreshSpaceLabels(state.spaceId, dispatch);
           }
+        }
+        if (addingNextStep && addNextStepSequenceId && state.spaceId) {
+          await includeFollowingStepsInSequence(state.spaceId, addNextStepSequenceId, {
+            fromLabel: addNextStepFromLabel || "",
+            newStepLabel
+          });
+          dispatch({ type: "DATA_CHANGED" });
+          onSequenceCreated?.(addNextStepSequenceId);
+          onAddNextStepDone?.();
+          showToast("step added to the sequence.");
+          dispatch({ type: "RESET_BUILDER" });
+          return;
         }
       }
       // Reset the builder for the next edit; success surfaces as a toast.
@@ -344,7 +376,11 @@ function MutationRunActions({
               disabled={!canRun || disabled}
               onClick={onRun}
             >
-              {runButtonLabel(op, clauseLabel, { busy })}
+              {addingNextStep
+                ? busy
+                  ? "adding…"
+                  : "add to sequence"
+                : runButtonLabel(op, clauseLabel, { busy })}
             </button>
           ) : null}
           {showSaveAsSequence ? (
@@ -684,6 +720,9 @@ function BuilderBody({
   const editingOperation = Boolean(state.editOperation);
   const editingOperationId = state.editOperation?.queryId ?? null;
   const [sequenceIdCopied, setSequenceIdCopied] = useState(false);
+  const [addNextStep, setAddNextStep] = useState<{ sequenceId: string; fromLabel: string } | null>(
+    null
+  );
 
   const copySequenceId = useCallback(async () => {
     if (!editingSequenceId) return;
@@ -821,6 +860,9 @@ function BuilderBody({
     if (!createSequenceMode || editSessionRef.current) return;
     dispatch({ type: "SET_OPERATION", operation: "read" });
     dispatch({ type: "SET_LABEL", label: "STEP" });
+    // A sequence is the entry STEP plus the steps that follow it. The read builder
+    // leaves this off so an ad-hoc read stays on the matched node.
+    patchQuery(setReadTraversal("downstream"));
     setSequenceName("");
     setSequenceDescription("");
     setSequenceGroupTitle("");
@@ -829,7 +871,7 @@ function BuilderBody({
     setLoopComposeError(null);
     setBindableParameters([]);
     setSequenceParameterValues({});
-  }, [createSequenceMode, dispatch]);
+  }, [createSequenceMode, dispatch, patchQuery]);
 
   // Edit session: hydrate the builder from the saved sequence's builder_config, or rebuild that
   // snapshot from its Cypher when the row was saved without one. The name/group/description
@@ -954,6 +996,58 @@ function BuilderBody({
     }
     prevCreateSequenceMode.current = createSequenceMode;
   }, [createSequenceMode, dispatch]);
+
+  const addNextSeedNonce = seed && seed.kind === "addNextStep" ? seed.nonce : undefined;
+  useEffect(() => {
+    if (!seed || seed.kind !== "addNextStep") return;
+    const spaceId = state.spaceId;
+    if (!spaceId) {
+      onSeedConsumed?.();
+      return;
+    }
+    let cancelled = false;
+    setAddNextStep({ sequenceId: seed.sequenceId, fromLabel: seed.fromLabel });
+    dispatch({ type: "EXIT_EDIT_OPERATION" });
+    dispatch({ type: "SET_OPERATION", operation: "create" });
+    dispatch({ type: "SET_LABEL", label: "STEP" });
+    Promise.all([
+      connector.fetchGraphNodesByLabel({ spaceId, nodeLabel: "STEP" }),
+      connector.generateQueryId()
+    ])
+      .then(([rows, relationshipId]) => {
+        if (cancelled) return;
+        const matches = rows.filter((row) => row.attributive_label === seed.fromLabel);
+        const row =
+          matches.find((item) => (item.sequencial_properties?.query_id || "").trim()) ?? matches[0];
+        if (!row) {
+          showToast("this sequence's step is missing, so a following step can't be added.", "error");
+          setAddNextStep(null);
+          return;
+        }
+        const query = buildAddNextStepQuery({ from: row, relationshipId });
+        dispatch({ type: "UPDATE_QUERY", updater: () => query });
+        const created = query.match[0]?.patterns[0]?.path[2];
+        if (created && created.kind === "node") {
+          dispatch({
+            type: "SELECT_MATCH_ELEMENT",
+            element: { kind: "node", variable: created.node.variable }
+          });
+        }
+      })
+      .catch(() => {
+        if (!cancelled) {
+          showToast("couldn't open the following-step form.", "error");
+          setAddNextStep(null);
+        }
+      })
+      .finally(() => {
+        if (!cancelled) onSeedConsumed?.();
+      });
+    return () => {
+      cancelled = true;
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [addNextSeedNonce]);
 
   // A STEP node clicked in the sequence visualizer asks the builder to load it. A custom-endpoint
   // STEP opens the update STEP flow with that node as the match clause's initial node; an
@@ -1333,7 +1427,13 @@ function BuilderBody({
         />
       ) : (
         <>
-          <MutationRunActions onResult={onResult} onSequenceCreated={onSequenceCreated} />
+          <MutationRunActions
+            onResult={onResult}
+            onSequenceCreated={onSequenceCreated}
+            addNextStepSequenceId={addNextStep?.sequenceId ?? null}
+            addNextStepFromLabel={addNextStep?.fromLabel ?? null}
+            onAddNextStepDone={() => setAddNextStep(null)}
+          />
           <QueryRunActions
             onResult={onResult}
             onQueriesReload={() => loadSavedQueries(state.spaceId, dispatch)}

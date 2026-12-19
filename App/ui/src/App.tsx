@@ -422,6 +422,40 @@ export default function App() {
     [builderResult]
   );
 
+  function fromStepForAddNext(): string {
+    const selected = state.nav.sequences.find(
+      (sequence) => sequence.id === state.nav.selectedSequenceId
+    );
+    const graph = state.sequence.definition?.stepGraph;
+    if (graph?.nodes.length) {
+      const leaves = graph.nodes.filter(
+        (node) => !graph.relationships.some((rel) => rel.source === node.id)
+      );
+      const pick = leaves[0] ?? graph.nodes[0];
+      const label = String(pick?.attributive_label || "").trim();
+      if (label) return label;
+    }
+    return (selected?.attributiveLabel || "").trim();
+  }
+
+  function handleAddNextStep() {
+    const sequenceId = state.nav.selectedSequenceId;
+    const fromLabel = fromStepForAddNext();
+    if (!sequenceId || !fromLabel) {
+      showToast("this sequence has no step to follow.", "error");
+      return;
+    }
+    dismissVisualization();
+    dispatch({ type: "OPEN_BUILDER" });
+    setSequenceBuilderKey((key) => key + 1);
+    setBuilderSeed({
+      kind: "addNextStep",
+      sequenceId,
+      fromLabel,
+      nonce: Date.now()
+    });
+  }
+
   // Open a sequence in the builder for editing. Multi-step rows hydrate the sequence
   // builder_config. One-step rows are synthetic wraps — the pencil opens the wrapped
   // operation the same way a visualizer STEP click does.
@@ -1002,6 +1036,7 @@ export default function App() {
             onCloseInspect={() => dispatch({ type: "INSPECT_CLOSED" })}
             onBuilderResult={setBuilderResult}
             onSequenceCreated={sequenceNav.handleSequenceCreated}
+            onAddNextStep={handleAddNextStep}
             onNavRefresh={sequenceNav.handleNavRefresh}
             builderSeed={builderSeed}
             onBuilderSeedConsumed={() => setBuilderSeed(null)}

@@ -32,7 +32,7 @@ function TraversalReturnSection() {
         <Toggle
           checked={mode === "downstream"}
           onChange={(value) => patchQuery(setReadTraversal(value ? "downstream" : undefined))}
-          label="return downstream"
+          label={createSequenceMode ? "include the steps that follow" : "return downstream"}
           labelFirst
         />
         {/* Sequences only expose the downstream traversal; the full-network option is
@@ -46,6 +46,12 @@ function TraversalReturnSection() {
           />
         ) : null}
       </div>
+      {createSequenceMode ? (
+        <p className="createSequenceHint muted">
+          on: the sequence runs the entry step and every step that follows it. off: only the
+          entry step.
+        </p>
+      ) : null}
     </section>
   );
 }
