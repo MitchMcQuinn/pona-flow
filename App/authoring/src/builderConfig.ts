@@ -56,3 +56,21 @@ export function oneStepSequenceBuilderConfig(
   }
   return { version: 1, query, runtimeEnabled: true, matchPositions: {} };
 }
+
+/**
+ * Builder snapshot for a sequence that matches ``attributiveLabel`` and every STEP
+ * that follows it. Used when a one-step wrap gains a following step.
+ */
+export function downstreamSequenceBuilderConfig(
+  sequenceId: string,
+  attributiveLabel: string
+): BuilderConfig {
+  const query = newQuery("read");
+  query.id = sequenceId;
+  query.read_traversal = "downstream";
+  const element = query.match[0]?.patterns[0]?.path[0];
+  if (element && element.kind === "node") {
+    element.node = { ...element.node, attributive_label: attributiveLabel.trim() };
+  }
+  return { version: 1, query, runtimeEnabled: true, matchPositions: {} };
+}

@@ -125,10 +125,22 @@ export interface StepRelationshipBuilderSeed {
   nonce: number;
 }
 
+/**
+ * Open create-STEP with a hop from ``fromLabel`` so the new STEP is linked onto
+ * ``sequenceId`` and is not published as its own sequence.
+ */
+export interface AddNextStepBuilderSeed {
+  kind: "addNextStep";
+  sequenceId: string;
+  fromLabel: string;
+  nonce: number;
+}
+
 export type BuilderSeed =
   | StepNodeBuilderSeed
   | EditSequenceBuilderSeed
-  | StepRelationshipBuilderSeed;
+  | StepRelationshipBuilderSeed
+  | AddNextStepBuilderSeed;
 
 export interface GraphRelationship {
   element_id: string;

@@ -17,6 +17,7 @@ interface ConfigPanelProps {
   onCloseInspect: () => void;
   onBuilderResult: (result: RunResult) => void;
   onSequenceCreated: (sequenceId: string) => void;
+  onAddNextStep?: () => void;
   onNavRefresh: () => void;
   builderSeed?: BuilderSeed | null;
   onBuilderSeedConsumed?: () => void;
@@ -266,6 +267,7 @@ export function ConfigPanel({
   onCloseInspect,
   onBuilderResult,
   onSequenceCreated,
+  onAddNextStep,
   onNavRefresh,
   builderSeed,
   onBuilderSeedConsumed,
@@ -359,6 +361,17 @@ export function ConfigPanel({
                   composeError={composeError}
                   currentValues={state.params.values}
                 />
+              ) : null}
+              {onAddNextStep && !selectedSequence.orphaned ? (
+                <div className="buttonRow">
+                  <button
+                    type="button"
+                    data-testid="sequence-add-next-step"
+                    onClick={onAddNextStep}
+                  >
+                    add next step
+                  </button>
+                </div>
               ) : null}
             </div>
           ) : null}
