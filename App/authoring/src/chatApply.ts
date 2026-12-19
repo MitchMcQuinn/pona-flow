@@ -43,7 +43,11 @@ import {
 } from "./sequences.js";
 import type { AuthoringContext, BuilderConfig, ConditionType, NodePattern, QueryObject } from "./types.js";
 import { nextUniqueAttributiveLabel, stepWrapBaseName } from "./uniqueAttributiveLabel.js";
-import { isSingleNewStepCreate, isStepCreateQuery } from "./validation.js";
+import { isSingleNewStepCreate, isStepCreateQuery, publishesAsRuntimeSequence } from "./validation.js";
+
+function requestedSequence(value: unknown): boolean | undefined {
+  return typeof value === "boolean" ? value : undefined;
+}
 
 export interface ChatIntentItem {
   kind: string;
@@ -610,7 +614,7 @@ async function applySchema(spaceId: string, payload: Record<string, unknown>): P
   const saved = await saveQueryOperation(ctx, {
     name: intent.name,
     runtimeEnabled: true,
-    addAsSequence: payload.add_as_sequence !== false,
+    addAsSequence: publishesAsRuntimeSequence(query, requestedSequence(payload.add_as_sequence)),
     groupTitle: text(payload.group_title) || undefined,
     description: text(payload.description) || undefined,
   });
@@ -682,7 +686,7 @@ async function applyOperation(spaceId: string, payload: Record<string, unknown>)
         name,
         groupTitle: text(payload.group_title) || undefined,
         description: text(payload.description) || undefined,
-        addAsSequence: payload.add_as_sequence !== false,
+        addAsSequence: publishesAsRuntimeSequence(query, requestedSequence(payload.add_as_sequence)),
       });
       return published.sequenceId || published.stepLabel;
     }
@@ -692,7 +696,7 @@ async function applyOperation(spaceId: string, payload: Record<string, unknown>)
   const saved = await saveQueryOperation(ctx, {
     name,
     runtimeEnabled: ctx.runtimeEnabled,
-    addAsSequence: payload.add_as_sequence !== false,
+    addAsSequence: publishesAsRuntimeSequence(query, requestedSequence(payload.add_as_sequence)),
     groupTitle: text(payload.group_title) || undefined,
     description: text(payload.description) || undefined,
   });

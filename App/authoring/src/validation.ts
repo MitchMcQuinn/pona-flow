@@ -365,6 +365,28 @@ export function isStepCreateQuery(query: QueryObject): boolean {
   return query.operation === "create" && query.match?.[0]?.label === "STEP";
 }
 
+/** A create-SCHEMA package defines a type (or a type relationship). */
+export function isSchemaCreateQuery(query: QueryObject): boolean {
+  return query.operation === "create" && query.match?.[0]?.label === "SCHEMA";
+}
+
+/**
+ * Whether saving this package also publishes a one-step sequence.
+ *
+ * A create-SCHEMA operation defines a type. Publishing it lists a runtime tool
+ * that takes no record inputs and, when called, returns the SCHEMA node. That
+ * publish happens only when the caller passes true. Every other saved query,
+ * including a create INSTANCE such as add_part, still publishes unless the
+ * caller passes false.
+ */
+export function publishesAsRuntimeSequence(
+  query: QueryObject,
+  requested: boolean | undefined
+): boolean {
+  if (isSchemaCreateQuery(query)) return requested === true;
+  return requested !== false;
+}
+
 /** True when a create STEP match clause includes at least one relationship (a hop). */
 export function stepCreateHasRelationships(query: QueryObject): boolean {
   if (!isStepCreateQuery(query)) return false;

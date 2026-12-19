@@ -2,7 +2,9 @@
  * Operation persistence and direct execution.
  *
  * Saving an operation is not one write: the catalog row is upserted, a STEP node is
- * auto-wrapped around it, and (by default) a one-step sequence is created. There is no
+ * auto-wrapped around it, and (by default) a one-step sequence is created. A
+ * create-SCHEMA package is the exception: it defines a type and is not published
+ * unless the caller asks. There is no
  * transaction spanning the catalog database, the per-space SQLite mirror, and Neo4j,
  * so the ordering here is load-bearing — each step is idempotent and assumes the
  * previous one succeeded.
@@ -45,7 +47,10 @@ import {
 export interface SaveOperationInput {
   name: string;
   runtimeEnabled: boolean;
-  /** Defaults to true: every saved operation is also a runnable one-step sequence. */
+  /**
+   * Defaults to true: every saved operation is also a runnable one-step sequence.
+   * Callers pass false for a create-SCHEMA type definition.
+   */
   addAsSequence?: boolean;
   groupTitle?: string;
   description?: string;
