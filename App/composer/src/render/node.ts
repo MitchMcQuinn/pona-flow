@@ -27,7 +27,20 @@ export function renderMatchExistingNode(
   if (label) s += `:${label}`;
   if (isExistingGraphNode(node)) {
     const id = node.id_binding?.value;
-    if (!id) return "";
+    if (!id) {
+      // A SCHEMA endpoint named by its type is one node. Matching it by
+      // attributive_label lets a relationship attach without the caller minting
+      // or looking up that node's graph id. An INSTANCE still needs an id:
+      // matching every record of the type would link the wrong ones.
+      if (String(clauseLabel) !== "SCHEMA") return "";
+      const typeName = String(node.attributive_label || "").trim();
+      if (!typeName) return "";
+      const typeParam = exactParameterName(typeName);
+      const labelExpr = typeParam ? `$${typeParam}` : formatLiteral(typeName);
+      s += ` { attributive_label: ${labelExpr} }`;
+      s += ")";
+      return s;
+    }
     // An exact "$name" id is a run-time parameter (target supplied when the
     // sequence runs): emit a bind parameter instead of a quoted literal.
     // The type goes with that parameter, so an id of a different record matches

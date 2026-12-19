@@ -182,9 +182,218 @@ already taken.
 node → property → schematic properties, with interdependent fields. Asking a model to emit
 one correctly in a single shot is the least reliable part of this surface, so the tools take
 small flat arguments (`node_label`, `attributive_label`, `schema_properties`, `where`, …) and
-the server assembles the nesting. Every tool also accepts a raw `query` argument as an escape
-hatch for shapes the flat arguments cannot express, such as multi-hop paths — the output of
-`get_operation` is a valid example to start from.
+the server assembles the nesting. A relationship, a link between two records, and a multi-hop
+read are hops on those arguments, not a hand-built QueryObject. Every tool also accepts a raw
+`query` argument as an escape hatch for shapes hops cannot express (an incoming edge, an
+undirected walk). The schema is
+[Docs/Example JSON schema/QUERY-package.schema.json](Example%20JSON%20schema/QUERY-package.schema.json).
+`get_operation` returns a stored package whose `builder_config.query` is a valid example.
+
+### Relationships, record links, and multi-hop reads
+
+`hops` is a list of same-kind steps after the anchor. Each hop names the relationship and the
+type it reaches. The server mints ids, so a caller does not call `/api/generate-id`.
+
+| Argument | Meaning |
+|---|---|
+| `anchor_source` | `existing` matches a type or record that is already saved. `new` mints the anchor. |
+| `anchor_id` | Graph id, or exactly `$name`. Required for an existing INSTANCE anchor. A SCHEMA anchor is matched by `attributive_label` when this is omitted. On a read it filters the anchor. |
+| `hops[].relationship_label` | The edge name, for example `contains`. |
+| `hops[].target_label` | The type the edge reaches. The same name as the anchor, on a SCHEMA create, is a self-relationship. |
+| `hops[].target_source` | `existing` (default) or `new`. |
+| `hops[].target_id` | Graph id, or exactly `$name`. Required for an existing INSTANCE target. |
+| `hops[].properties` | SCHEMA create: the contract (`key`, `value_type`). INSTANCE link: values written on the edge (`value` is a literal or `$name`). Read: filters. |
+| `hops[].min_hops`, `hops[].max_hops` | Read only, each 0–15. Together they walk a variable-length path. `n1` is the anchor and `n2` is that hop's target. |
+
+**Schema link.** The `part` type already exists. This adds `part -contains {quantity: integer}-> part`.
+`execute=true` writes it.
+
+```json
+{
+  "name": "part contains part",
+  "operation": "create",
+  "node_label": "SCHEMA",
+  "attributive_label": "part",
+  "anchor_source": "existing",
+  "add_as_sequence": false,
+  "execute": true,
+  "hops": [
+    {
+      "relationship_label": "contains",
+      "target_label": "part",
+      "target_source": "existing",
+      "properties": [{ "key": "quantity", "value_type": "integer" }]
+    }
+  ]
+}
+```
+
+The assembled QueryObject matches the saved `part` node and merges a new relationship back onto it.
+The quantity contract is stored on that relationship, not as a second `part` type:
+
+```json
+{
+  "operation": "create",
+  "match": [
+    {
+      "label": "SCHEMA",
+      "patterns": [
+        {
+          "path": [
+            {
+              "kind": "node",
+              "node": {
+                "variable": "part",
+                "attributive_label": "part",
+                "node_source": "existing",
+                "properties": []
+              }
+            },
+            {
+              "kind": "relationship",
+              "relationship": {
+                "variable": "contains",
+                "alias_mode": "define",
+                "type": "POINTS_TO",
+                "attributive_label": "contains",
+                "node_source": "new",
+                "id_binding": { "key": "id", "value": "ID_contains" },
+                "properties": [
+                  {
+                    "key": "quantity",
+                    "schematic_properties": { "value_type": "integer" }
+                  }
+                ]
+              }
+            },
+            {
+              "kind": "node",
+              "node": {
+                "variable": "part",
+                "alias_mode": "reference",
+                "alias_ref": "part",
+                "attributive_label": "part",
+                "properties": []
+              }
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}
+```
+
+**Record link.** Both records already exist. The edge is matched by its type, the id is set
+only when the edge is created, and `quantity` is assigned onto the edge that was found.
+
+```json
+{
+  "name": "link parts",
+  "operation": "create",
+  "node_label": "INSTANCE",
+  "attributive_label": "part",
+  "anchor_source": "existing",
+  "anchor_id": "$parent",
+  "add_as_sequence": true,
+  "parameters": [
+    { "name": "parent", "is_required": true },
+    { "name": "child", "is_required": true },
+    { "name": "quantity", "value_type": "integer" }
+  ],
+  "hops": [
+    {
+      "relationship_label": "contains",
+      "target_label": "part",
+      "target_source": "existing",
+      "target_id": "$child",
+      "properties": [{ "key": "quantity", "value": "$quantity", "value_type": "integer" }]
+    }
+  ]
+}
+```
+
+**Multi-hop read.** One hop with a range walks every `contains` edge out to that depth.
+`n1.sku` is the part you start from. `n2.sku` is a part it contains, including nested parts.
+
+```json
+{
+  "name": "read sub parts",
+  "operation": "read",
+  "node_label": "INSTANCE",
+  "attributive_label": "part",
+  "anchor_id": "$parent",
+  "parameters": [{ "name": "parent", "is_required": true }],
+  "return_items": [
+    { "expression": "n1.sku", "alias": "sku" },
+    { "expression": "n2.sku", "alias": "component_sku" }
+  ],
+  "hops": [
+    {
+      "relationship_label": "contains",
+      "target_label": "part",
+      "min_hops": 1,
+      "max_hops": 8
+    }
+  ]
+}
+```
+
+The same read as a QueryObject uses `length` on the relationship. `n1` in the arguments above
+is rewritten to the anchor's variable before this is stored:
+
+```json
+{
+  "operation": "read",
+  "parameters": [{ "name": "parent", "value_type": "string" }],
+  "match": [
+    {
+      "label": "INSTANCE",
+      "patterns": [
+        {
+          "path": [
+            {
+              "kind": "node",
+              "node": {
+                "variable": "part",
+                "attributive_label": "part",
+                "properties": [],
+                "where_enabled": true,
+                "where": { "operator": "AND", "items": [{ "property_key": "id", "operator": "=", "value": "$parent" }] }
+              }
+            },
+            {
+              "kind": "relationship",
+              "relationship": {
+                "variable": "contains",
+                "type": "POINTS_TO",
+                "attributive_label": "contains",
+                "direction": "outgoing",
+                "length": { "min": 1, "max": 8 },
+                "properties": []
+              }
+            },
+            {
+              "kind": "node",
+              "node": {
+                "variable": "part_2",
+                "attributive_label": "part",
+                "properties": []
+              }
+            }
+          ]
+        }
+      ]
+    }
+  ],
+  "return": {
+    "items": [
+      { "expression": "part.sku", "alias": "sku" },
+      { "expression": "part_2.sku", "alias": "component_sku" }
+    ]
+  }
+}
+```
 
 **Naming is normalized, not rejected.** Attributive labels and property keys are UPPER_SNAKE.
 An agent writing `email address` gets `EMAIL_ADDRESS` rather than a validation error, which
@@ -258,6 +467,9 @@ npm run test:mcp             # tool schemas + the round-trip
 - **`tests/mcp-authoring-tools.mjs`** — the tool schemas build, bad arguments are rejected,
   intent output passes validation and composes to the expected Cypher, and confirmation
   tokens are single-use and target-bound. No engine required.
+- **`tests/relationship-authoring.mjs`** — a schema link, a record link, and a multi-hop
+  read accept the hop arguments above, compose, and run. A flat read of `n1.title` still
+  returns that property.
 - **`tests/mcp-authoring-roundtrip.mjs`** — the full choreography against an in-memory engine,
   ending in the recompose assertion described above.
 

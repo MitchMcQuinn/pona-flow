@@ -77,6 +77,104 @@ const intentSchema = {
       "lowercase name of the primary node. Globally unique across STEP and SCHEMA — call " +
         "describe_space first. For INSTANCE it names the SCHEMA being instantiated."
     ),
+  anchor_source: z
+    .enum(["new", "existing"])
+    .optional()
+    .describe(
+      "create only. existing matches the anchor instead of minting it. That is how a " +
+        "relationship attaches to a type or a record that is already saved. Default new."
+    ),
+  anchor_id: z
+    .string()
+    .optional()
+    .describe(
+      "Graph id of an existing anchor, or exactly $name. Required when anchor_source is " +
+        "existing and node_label is INSTANCE. A SCHEMA anchor may omit it and is matched " +
+        "by attributive_label. On a read it filters the anchor's id."
+    ),
+  hops: z
+    .array(
+      z.object({
+        relationship_label: z
+          .string()
+          .describe("lowercase name of the POINTS_TO edge, for example contains."),
+        target_label: z
+          .string()
+          .describe(
+            "Type this hop reaches. The same name as the anchor, on a SCHEMA create, " +
+              "is a self-relationship: part contains part."
+          ),
+        target_source: z
+          .enum(["new", "existing"])
+          .optional()
+          .describe("existing matches a saved node. new mints one. Default existing."),
+        target_id: z
+          .string()
+          .optional()
+          .describe(
+            "Graph id of an existing target record, or exactly $name. Required for an " +
+              "existing INSTANCE target. A SCHEMA target may omit it and is matched by target_label."
+          ),
+        properties: z
+          .array(
+            z.object({
+              key: z.string(),
+              value: z
+                .string()
+                .optional()
+                .describe(
+                  "INSTANCE link or read: a literal or exactly $name. SCHEMA create: omit it."
+                ),
+              value_type: z
+                .enum([
+                  "string",
+                  "number",
+                  "integer",
+                  "boolean",
+                  "array",
+                  "UID",
+                  "radio",
+                  "checkbox",
+                  "attributive label",
+                ])
+                .optional()
+                .describe("SCHEMA create: the contract type, such as integer for quantity."),
+              is_required: z.boolean().optional(),
+            })
+          )
+          .optional()
+          .describe(
+            "Properties of the relationship. SCHEMA create stores them as the type's " +
+              "contract. An INSTANCE link writes the values onto the edge. A read filters on them."
+          ),
+        instance_properties: z
+          .array(z.object({ key: z.string(), value: z.string() }))
+          .optional()
+          .describe("Property values on a new INSTANCE target."),
+        min_hops: z
+          .number()
+          .int()
+          .min(0)
+          .max(15)
+          .optional()
+          .describe("READ only. Shortest traversal. With max_hops, walks a variable-length path."),
+        max_hops: z
+          .number()
+          .int()
+          .min(0)
+          .max(15)
+          .optional()
+          .describe(
+            "READ only. Longest traversal, for example 8 to read a part and the parts it " +
+              "contains, including nested ones. The anchor is n1 and this hop's target is n2."
+          ),
+      })
+    )
+    .optional()
+    .describe(
+      "Same-kind hops after the anchor: a relationship, then the node it reaches. One hop " +
+        "is a direct link. min_hops and max_hops on a read walk a chain."
+    ),
   schema_properties: z
     .array(
       z.object({
@@ -328,7 +426,9 @@ const intentSchema = {
   return_items: z
     .array(z.object({ expression: z.string(), alias: z.string().optional() }))
     .optional()
-    .describe("Projection for a read, e.g. { expression: 'n1.name' }."),
+    .describe(
+      "Projection for a read. n1 is the anchor (n1.title). n2 is the first hop's target."
+    ),
   unwind: z
     .object({
       alias: z
@@ -378,8 +478,9 @@ const rawQueryArg = {
     .optional()
     .describe(
       "Escape hatch: a complete QueryObject, used verbatim instead of the intent arguments. " +
-        "Prefer the intent arguments; use this only for shapes they cannot express, such as " +
-        "multi-hop paths. Get a valid example from get_operation's builder_config."
+        "Prefer hops for a relationship, a record link, or a multi-hop read. Use query for " +
+        "a shape hops cannot express, such as an incoming or undirected traversal. " +
+        "Docs/MCP-AUTHORING.md has worked examples. get_operation's builder_config is a valid one."
     ),
 };
 
@@ -411,8 +512,10 @@ export function registerOperationTools(server: McpServer, config: McpConfig): vo
         "one-step sequence by default; a chain of STEPs is materialized only — use " +
         "create_sequence to publish it. It does not save a factory that mints more STEPs. " +
         "Describe the package with the intent arguments; the server assembles the QueryObject, " +
-        "validates it, and resolves name collisions. Set execute=true to also run a create " +
-        "INSTANCE or SCHEMA package now (create STEP always materializes).",
+        "validates it, and resolves name collisions. hops adds a relationship: a schema link " +
+        "(part contains part, with properties such as quantity), a record link (two existing " +
+        "INSTANCE ids), or a multi-hop read (min_hops and max_hops). Set execute=true to also " +
+        "run a create INSTANCE or SCHEMA package now (create STEP always materializes).",
       inputSchema: {
         name: z
           .string()

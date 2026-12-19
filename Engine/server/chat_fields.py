@@ -1094,13 +1094,26 @@ def _check_endpoint(value: Any, path: str, problems: list[str]) -> None:
 _http["fields"]["endpoint"]["check"] = _check_endpoint
 
 
+_hop_property = _obj(
+    "One property of the relationship. On a SCHEMA create, value_type is the contract and value is omitted. On an INSTANCE link or a read, value is a literal or exactly $name.",
+    {
+        "key": _labeled("must be a lowercase property name.", required=True),
+        "value": _str("must be a literal or exactly $name."),
+        "value_type": _enum(_SCHEMA_TYPES),
+        "is_required": _bool(),
+    },
+)
 _hop = _obj(
-    "One same-kind POINTS_TO hop after the anchor node.",
+    "One same-kind POINTS_TO hop after the anchor node. min_hops and max_hops are only for a read.",
     {
         "relationship_label": _labeled("must be a lowercase name.", required=True),
         "target_label": _labeled("must be the label of the node this hop reaches.", required=True),
         "target_source": _enum(("new", "existing")),
+        "target_id": _str("must be a graph id or exactly $name. Required for an existing INSTANCE target."),
         "instance_properties": _arr("must be property values on a new INSTANCE target.", _instance_property),
+        "properties": _arr("must be properties of the relationship.", _hop_property),
+        "min_hops": _int("must be a whole number from 0 through 15. Only for a read.", minimum=0, maximum=15),
+        "max_hops": _int("must be a whole number from 0 through 15. Only for a read.", minimum=0, maximum=15),
     },
 )
 
@@ -1130,6 +1143,7 @@ def _operation_fields() -> dict[str, Any]:
         "limit": _int("must be a whole number, at least 1.", minimum=1, invalid=0),
         "vector_search": _vector,
         "anchor_source": _enum(("new", "existing")),
+        "anchor_id": _str("must be a graph id or exactly $name. Required when an existing INSTANCE is the anchor."),
         "hops": _arr("must be same-kind hops after the anchor node.", _hop),
         "http_step": _http,
         "wait_step": _wait,
@@ -1631,6 +1645,13 @@ def _rules_query(payload: dict[str, Any], problems: list[str]) -> None:
         for index, hop in enumerate(hops if isinstance(hops, list) else []):
             if not isinstance(hop, dict):
                 continue
+            if hop.get("min_hops") is not None or hop.get("max_hops") is not None:
+                if operation != "read":
+                    _fail(problems, f"payload.hops[{index}].min_hops", "is only for a read.")
+                min_hops = hop.get("min_hops")
+                max_hops = hop.get("max_hops")
+                if isinstance(min_hops, int) and isinstance(max_hops, int) and min_hops > max_hops:
+                    _fail(problems, f"payload.hops[{index}].min_hops", "cannot be greater than max_hops.")
             if hop.get("instance_properties") and not (
                 operation == "create" and label == "INSTANCE" and hop.get("target_source") == "new"
             ):
@@ -2019,6 +2040,33 @@ _SAMPLES: list[tuple[str, str, dict[str, Any]]] = [
             "node_label": "INSTANCE",
             "attributive_label": "person",
             "unwind": {"alias": "entity_id", "expressions": ["SUBJECT.id", "OBJECT.id"]},
+        },
+    ),
+    (
+        "upsert_query",
+        "relationship read",
+        {
+            "name": "Read parts",
+            "kind": "operation",
+            "operation": "read",
+            "node_label": "INSTANCE",
+            "attributive_label": "part",
+            "anchor_id": "$parent",
+            "parameters": [{"name": "parent", "is_required": True}],
+            "return_items": [{"expression": "n.sku", "alias": "sku"}],
+            "hops": [
+                {
+                    "relationship_label": "contains",
+                    "target_label": "part",
+                    "target_source": "existing",
+                    "target_id": "$child",
+                    "properties": [
+                        {"key": "quantity", "value": "2", "value_type": "integer", "is_required": False}
+                    ],
+                    "min_hops": 1,
+                    "max_hops": 8,
+                }
+            ],
         },
     ),
     (
