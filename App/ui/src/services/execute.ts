@@ -64,7 +64,7 @@ export async function saveQueryOperation(
 export async function publishCreatedStepAsSequence(
   state: BuilderState,
   input: PublishStepInput
-): Promise<{ sequenceId?: string; stepLabel: string }> {
+): Promise<{ sequenceId?: string; stepLabel: string; joinNeedsInbound?: boolean }> {
   return authoringPublishCreatedStepAsSequence(authoringContext(state), input);
 }
 

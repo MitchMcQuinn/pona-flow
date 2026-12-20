@@ -30,9 +30,11 @@ import {
   catalogNamesTakenForOperationRename,
   collectStepCreateAttributiveLabels,
   configForVisualEdit,
+  createdStepIsJoin,
   isLoopType,
   isSingleNewStepCreate,
   isStepCreateQuery,
+  JOIN_NEEDS_INBOUND_STEPS,
   loopConfigWarnings,
   finalizeAttributiveLabelInput,
   sanitizeAttributiveLabelInput,
@@ -325,6 +327,17 @@ function MutationRunActions({
           refreshSpaceLabels(state.spaceId, dispatch);
         }
         dispatch({ type: "DATA_CHANGED" });
+        if (result.joinNeedsInbound) {
+          setShowCreateModal(false);
+          showToast(JOIN_NEEDS_INBOUND_STEPS, "error");
+          dispatch({ type: "RESET_BUILDER" });
+          dispatch({
+            type: "SET_STATUS",
+            message: JOIN_NEEDS_INBOUND_STEPS,
+            kind: "error"
+          });
+          return;
+        }
         if (result.sequenceId) {
           onSequenceCreated?.(result.sequenceId);
         }
@@ -410,6 +423,7 @@ function MutationRunActions({
                 ? "schema"
                 : "query"
           }
+          joinStep={createdStepIsJoin(state.query)}
           initialName={
             isStepCreateQuery(state.query)
               ? collectStepCreateAttributiveLabels(state.query)[0] || state.query.name

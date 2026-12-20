@@ -27,6 +27,7 @@ from fastapi.exceptions import HTTPException
 from .. import (
     auth,
     catalog,
+    execution_join,
     execution_loop,
     execution_workers,
     external_triggers,
@@ -181,9 +182,12 @@ async def webhook_run_sequence(
         message = str(e)
         if message.startswith("Unknown space id"):
             raise HTTPException(404, message)
-        # A stored for/while that tests an undeclared name is an authoring
-        # mistake. Answer with the compose reason instead of HTTP 500.
+        # A stored for/while that tests an undeclared name, or a join that
+        # cannot run, is an authoring mistake. Answer with the compose reason
+        # instead of HTTP 500.
         if execution_loop.is_for_while_undeclared_name_error(message):
+            raise bad_request(message)
+        if execution_join.is_join_policy_error(message):
             raise bad_request(message)
         sys.stderr.write(f"sequence-webhook error: {e}\n")
         raise HTTPException(500, message)

@@ -15,6 +15,7 @@ import {
   collectStepCreateAttributiveLabels,
   isSingleNewStepCreate,
   isStepCreateQuery,
+  JOIN_NEEDS_INBOUND_STEPS,
   publishesAsRuntimeSequence,
   publishCreatedStepAsSequence,
   runCreate,
@@ -610,6 +611,9 @@ export function registerOperationTools(server: McpServer, config: McpConfig): vo
               step_attributive_label: published.stepLabel,
               created_entity_ids: collectCreateEntityIds(query),
               executed: true,
+              ...(published.joinNeedsInbound
+                ? { message: JOIN_NEEDS_INBOUND_STEPS }
+                : {}),
             };
           }
           await runCreate(ctx);

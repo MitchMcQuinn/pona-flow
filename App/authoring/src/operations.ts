@@ -32,6 +32,7 @@ import {
   resolveStepWrapAttributiveLabel
 } from "./stepWrapLabel.js";
 import { stepWrapBaseName } from "./uniqueAttributiveLabel.js";
+import { createdStepIsJoin } from "./joinStep.js";
 import { isSingleNewStepCreate, isStepCreateQuery } from "./validation.js";
 import {
   GRAPH_NODE_LABELS,
@@ -64,6 +65,17 @@ export interface PublishStepInput {
   description?: string;
   /** Defaults to true: wrap the materialized STEP in a one-step sequence. */
   addAsSequence?: boolean;
+}
+
+/** Result of publishing a create-STEP package. */
+export interface PublishStepResult {
+  sequenceId?: string;
+  stepLabel: string;
+  /**
+   * True when the designed STEP is a join. A join cannot run as a one-step
+   * sequence, so the STEP is saved and no sequence is filed.
+   */
+  joinNeedsInbound?: boolean;
 }
 
 /**
@@ -190,7 +202,7 @@ export async function saveQueryOperation(
 export async function publishCreatedStepAsSequence(
   ctx: AuthoringContext,
   input: PublishStepInput
-): Promise<{ sequenceId?: string; stepLabel: string }> {
+): Promise<PublishStepResult> {
   if (!isStepCreateQuery(ctx.query)) {
     throw new Error("Publishing as a sequence is only available for create STEP packages.");
   }
@@ -206,7 +218,14 @@ export async function publishCreatedStepAsSequence(
   if (!stepLabel) {
     throw new Error("The STEP needs an attributive_label before it can be published.");
   }
+  const joinStep = createdStepIsJoin(ctx.query);
   await runCreate(ctx);
+  // A join with no inbound arm cannot run. Saving the STEP lets the author draw
+  // the arms later; filing it as a one-step sequence would list a tool that
+  // compose can never accept.
+  if (joinStep) {
+    return { stepLabel, joinNeedsInbound: true };
+  }
   const addAsSequence = input.addAsSequence !== false;
   if (!addAsSequence) {
     return { stepLabel };
