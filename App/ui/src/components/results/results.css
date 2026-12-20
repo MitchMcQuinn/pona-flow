@@ -160,6 +160,25 @@
   color: var(--muted);
 }
 
+.resultRun {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  min-height: 0;
+}
+
+.resultRunHeading {
+  margin: 0 0 6px;
+  font-size: 12px;
+  font-weight: 600;
+  letter-spacing: 0.02em;
+  color: var(--muted);
+}
+
+.resultRunPasses {
+  color: var(--muted);
+}
+
 .resultResponseBody {
   margin: 0;
   padding: 10px 12px;

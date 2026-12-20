@@ -1,5 +1,6 @@
 import { useState } from "react";
 import type { RunResult } from "../../state/builder/types";
+import { formatRunValue, passLabel } from "../../state/runResult";
 import { GraphView } from "./GraphView";
 import "./results.css";
 
@@ -81,6 +82,87 @@ function formatResponseBody(result: RunResult): string {
   return "No response body returned.";
 }
 
+function RunValuesView({ result }: { result: RunResult }) {
+  const resolved = result.resolved ?? {};
+  const values = Object.entries(resolved);
+  const executed = result.executed ?? [];
+  const passCount = result.passCount ?? 0;
+  const executedCount = result.executedCount ?? executed.length;
+  const succeeded = result.ok !== false;
+
+  return (
+    <div className="resultRun" data-testid="result-run">
+      <div className={`resultResponseStatus ${succeeded ? "ok" : "error"}`}>
+        <span className="resultResponseBadge">{succeeded ? "Success" : "Failed"}</span>
+        {passCount > 0 ? (
+          <span className="resultRunPasses" data-testid="result-pass-count">
+            {passCount === 1 ? "1 pass" : `${passCount} passes`}
+          </span>
+        ) : null}
+      </div>
+
+      <div data-testid="result-run-values">
+        <h2 className="resultRunHeading">run values</h2>
+        {values.length === 0 ? (
+          <p className="resultEmpty">No run values.</p>
+        ) : (
+          <div className="resultTableWrap">
+            <table className="resultTable">
+              <thead>
+                <tr>
+                  <th>name</th>
+                  <th>value</th>
+                </tr>
+              </thead>
+              <tbody>
+                {values.map(([name, value]) => (
+                  <tr key={name}>
+                    <td>{name}</td>
+                    <td>{formatRunValue(value)}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        )}
+      </div>
+
+      <div data-testid="result-executed-steps">
+        <h2 className="resultRunHeading">executed steps</h2>
+        {executed.length === 0 ? (
+          <p className="resultEmpty">No executed steps.</p>
+        ) : (
+          <div className="resultTableWrap">
+            <table className="resultTable">
+              <thead>
+                <tr>
+                  <th>pass</th>
+                  <th>step</th>
+                  <th>kind</th>
+                </tr>
+              </thead>
+              <tbody>
+                {executed.map((step, index) => (
+                  <tr key={`${step.step_id}-${step.iteration ?? "once"}-${index}`}>
+                    <td>{passLabel(step.iteration) || "—"}</td>
+                    <td>{step.step_id}</td>
+                    <td>{step.kind || ""}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        )}
+        {executedCount > executed.length ? (
+          <p className="resultEmpty">
+            showing {executed.length} of {executedCount} executed steps
+          </p>
+        ) : null}
+      </div>
+    </div>
+  );
+}
+
 function ResponseView({ result }: { result: RunResult }) {
   const succeeded = result.ok !== false && !result.error;
   const statusLabel =
@@ -123,6 +205,10 @@ export function ResultView({
 
   if (result.kind === "summary") {
     return <SummaryView result={result} />;
+  }
+
+  if (result.kind === "run") {
+    return <RunValuesView result={result} />;
   }
 
   if (result.kind === "response") {

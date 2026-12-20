@@ -55,6 +55,7 @@ import {
 import { appReducer, initialState } from "./state/reducer";
 import { selectors } from "./state/selectors";
 import type { BuilderSeed, RunResult } from "./state/builder/types";
+import { finishedRunToPanelResult } from "./state/runResult";
 import type { ParameterSchema } from "./state/types";
 import "./styles.css";
 import "./consoles/restore-app.css";
@@ -528,31 +529,17 @@ export default function App() {
 
   const applyFinishedResult = useCallback(
     (
-      result: { resolved?: Record<string, unknown>; final_result?: ExecutionFinalResult | null },
+      result: {
+        resolved?: Record<string, unknown>;
+        executed?: unknown;
+        executed_count?: unknown;
+        final_result?: ExecutionFinalResult | null;
+      },
       toast: boolean
     ) => {
       dispatch({ type: "RESPONSE_VALUES_UPDATED", values: result.resolved ?? {} });
       const final = result.final_result ?? null;
-      if (final && final.kind === "graph") {
-        setBuilderResult({
-          kind: "graph",
-          columns: final.columns,
-          rows: final.rows,
-          graph: final.graph
-        });
-      } else if (final && final.kind === "table") {
-        setBuilderResult({ kind: "table", columns: final.columns, rows: final.rows });
-      } else if (final && final.kind === "response") {
-        setBuilderResult({
-          kind: "response",
-          response: final.response,
-          status: final.status,
-          ok: final.ok,
-          error: final.error
-        });
-      } else {
-        setBuilderResult(null);
-      }
+      setBuilderResult(finishedRunToPanelResult(result));
       dispatch({ type: "RUN_SUCCEEDED", runId: `${Date.now()}`, result: null });
       if (!toast) return;
       const endpointFailed = final?.kind === "response" && final.ok === false;
