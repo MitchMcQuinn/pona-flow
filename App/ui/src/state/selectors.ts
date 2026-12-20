@@ -17,7 +17,7 @@ function runResultHasContent(result: RunResult): boolean {
     const counters = (result.summary?.counters as Record<string, unknown>) ?? {};
     return Object.keys(counters).length > 0;
   }
-  if (result.kind === "response") return true;
+  if (result.kind === "response" || result.kind === "run") return true;
   const hasGraph = (result.graph?.nodes.length ?? 0) > 0;
   const hasRows = (result.rows?.length ?? 0) > 0;
   return hasGraph || hasRows;

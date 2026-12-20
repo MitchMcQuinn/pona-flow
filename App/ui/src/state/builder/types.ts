@@ -161,8 +161,19 @@ export interface SelectedMatchElement {
   variable: string;
 }
 
+/** One step in a finished run's execution trace. */
+export interface RunExecutedStep {
+  step_id: string;
+  query_id?: string;
+  endpoint?: string;
+  kind?: string;
+  resource_id?: string;
+  /** Zero-based loop pass, present when the step ran inside a cycle. */
+  iteration?: number;
+}
+
 export interface RunResult {
-  kind: "graph" | "table" | "summary" | "response";
+  kind: "graph" | "table" | "summary" | "response" | "run";
   columns?: string[];
   rows?: Array<Record<string, unknown>>;
   summary?: Record<string, unknown>;
@@ -176,6 +187,14 @@ export interface RunResult {
   ok?: boolean;
   /** Network-level error message when the endpoint call never completed. */
   error?: string;
+  /** Run values written by operation steps when there is no response body. */
+  resolved?: Record<string, unknown>;
+  /** Steps the run executed, including the loop pass on each cycle body step. */
+  executed?: RunExecutedStep[];
+  /** Loop pass count, when the run executed a cycle. */
+  passCount?: number;
+  /** Exact executed-step total when the returned trace is a bounded window. */
+  executedCount?: number;
 }
 
 export interface BuilderState {

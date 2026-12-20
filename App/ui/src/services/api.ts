@@ -833,6 +833,9 @@ export interface ExecutionRunStep {
   step_id: string;
   query_id: string;
   endpoint: string;
+  kind?: string;
+  resource_id?: string;
+  iteration?: number;
 }
 
 export type ExecutionFinalResult =
@@ -885,6 +888,7 @@ export type ExecutionRunResult =
       state_id: string;
       resolved: Record<string, unknown>;
       executed: ExecutionRunStep[];
+      executed_count?: number;
       final_result: ExecutionFinalResult | null;
     }
   | { status: "error"; message: string };

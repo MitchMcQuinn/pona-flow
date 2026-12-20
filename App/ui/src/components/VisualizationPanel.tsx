@@ -251,7 +251,8 @@ export function VisualizationPanel({
     (((builderResult.graph?.nodes.length ?? 0) > 0) ||
       ((builderResult.rows?.length ?? 0) > 0) ||
       builderResult.kind === "summary" ||
-      builderResult.kind === "response");
+      builderResult.kind === "response" ||
+      builderResult.kind === "run");
   // The design graph (step flow) and the read-query result graph show the same flow, so the
   // definition (fast) loading before the read query (slow) would render the design graph and
   // then swap to the result graph. Treat the read query as part of the same loading window so
