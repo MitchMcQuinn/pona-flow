@@ -234,6 +234,7 @@ function operationIntent(payload: Record<string, unknown>, name: string): Operat
   const http = asRecord(payload.http_step);
   const wait = asRecord(payload.wait_step);
   const operationStep = asRecord(payload.operation_step);
+  const chanceStep = asRecord(payload.chance_step);
   const vector = asRecord(payload.vector_search);
   const unwind = asRecord(payload.unwind);
   const properties =
@@ -370,6 +371,18 @@ function operationIntent(payload: Record<string, unknown>, name: string): Operat
   if (payload.join_step && typeof payload.join_step === "object") intent.join_step = {};
   if (operationStep) {
     intent.operation_step = operationStep as unknown as OperationIntent["operation_step"];
+  }
+  if (chanceStep) {
+    intent.chance_step = {
+      mode: text(chanceStep.mode) === "dice" ? "dice" : "percent",
+      name: text(chanceStep.name),
+      collision: (text(chanceStep.collision) || undefined) as
+        | NonNullable<OperationIntent["chance_step"]>["collision"]
+        | undefined,
+      count: chanceStep.count as number | string | undefined,
+      sides: chanceStep.sides as number | string | undefined,
+      percent: chanceStep.percent as number | string | undefined,
+    };
   }
   if (unwind) {
     intent.unwind = {

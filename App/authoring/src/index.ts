@@ -26,6 +26,7 @@ export * from "./loopRules.js";
 export * from "./waitStep.js";
 export * from "./joinStep.js";
 export * from "./operationStep.js";
+export * from "./chanceStep.js";
 export * from "./callStep.js";
 export * from "./matchMode.js";
 export * from "./returnProjections.js";

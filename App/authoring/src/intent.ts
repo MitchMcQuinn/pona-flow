@@ -136,6 +136,15 @@ export interface StepOperationIntent {
   }>;
 }
 
+export interface StepChanceIntent {
+  mode: "dice" | "percent";
+  name: string;
+  collision?: "overwrite" | "skip" | "append" | "sequence";
+  count?: number | string;
+  sides?: number | string;
+  percent?: number | string;
+}
+
 function callPolicyFromStep(step: {
   timeout_seconds?: number | string;
   max_attempts?: number;
@@ -218,6 +227,7 @@ export interface OperationIntent {
   wait_step?: StepWaitIntent;
   join_step?: StepJoinIntent;
   operation_step?: StepOperationIntent;
+  chance_step?: StepChanceIntent;
   where?: WhereIntent[];
   return_items?: ReturnIntent[];
   /**
@@ -495,6 +505,7 @@ export function buildOperationQuery(intent: OperationIntent, ids: MintedIds): Qu
       intent.wait_step ? "wait_step" : "",
       intent.join_step ? "join_step" : "",
       intent.operation_step ? "operation_step" : "",
+      intent.chance_step ? "chance_step" : "",
     ].filter(Boolean);
     if (stepKinds.length > 1) {
       throw new Error(`${stepKinds.join(", ")} are mutually exclusive.`);
@@ -557,6 +568,18 @@ export function buildOperationQuery(intent: OperationIntent, ids: MintedIds): Qu
           })),
         },
         operation_assignments: spec.assignments ?? [],
+      };
+    } else if (intent.chance_step) {
+      const spec = intent.chance_step;
+      const mode = spec.mode === "dice" ? "dice" : "percent";
+      element.node.sequencial_properties = {
+        step_type: "chance",
+        chance_mode: mode,
+        chance_name: spec.name.trim(),
+        chance_collision: spec.collision ?? "overwrite",
+        ...(mode === "dice"
+          ? { chance_count: spec.count ?? 1, chance_sides: spec.sides ?? 20 }
+          : { chance_percent: spec.percent ?? 30 }),
       };
     }
   } else {

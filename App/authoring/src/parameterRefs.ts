@@ -147,6 +147,15 @@ export function collectReferencedParameterNames(query: QueryObject): string[] {
               )) {
                 refs.add(name);
               }
+            } else if (el.node.sequencial_properties?.step_type === "chance") {
+              const chance = el.node.sequencial_properties;
+              const fields =
+                chance.chance_mode === "dice"
+                  ? [chance.chance_count, chance.chance_sides]
+                  : [chance.chance_percent];
+              for (const field of fields) {
+                addRefsFromText(String(field ?? ""), refs);
+              }
             } else {
               addRefsFromText(String(el.node.sequencial_properties?.timeout_seconds ?? ""), refs);
               addRefsFromText(String(el.node.sequencial_properties?.backoff_seconds ?? ""), refs);

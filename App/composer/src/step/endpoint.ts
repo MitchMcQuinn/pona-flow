@@ -58,6 +58,13 @@ export function isStepOperation(
   return Boolean(sp && sp.query_id === undefined && sp.step_type === "operation");
 }
 
+/** True for a custom STEP that rolls dice or draws a percent. */
+export function isStepChance(
+  sp: SequencialProperties | null | undefined
+): boolean {
+  return Boolean(sp && sp.query_id === undefined && sp.step_type === "chance");
+}
+
 const UNARY_OPERATORS = new Set(["EXISTS", "IS EMPTY"]);
 
 function operationStatementPayload(statement: OperationStatement): OperationStatement {
@@ -157,6 +164,23 @@ export function stepEntityPayload(sp: SequencialProperties | null | undefined): 
       evaluation: operationEvaluationPayload(sp?.operation_evaluation),
       assignments: operationAssignmentsPayload(sp?.operation_assignments)
     });
+  }
+  if (isStepChance(sp)) {
+    const mode = sp?.chance_mode === "dice" ? "dice" : "percent";
+    const payload: Record<string, unknown> = {
+      kind: "chance",
+      mode,
+      name: String(sp?.chance_name ?? "").trim(),
+      collision: sp?.chance_collision || "overwrite"
+    };
+    if (mode === "dice") {
+      payload.count = sp?.chance_count === undefined || sp.chance_count === "" ? 1 : sp.chance_count;
+      payload.sides = sp?.chance_sides === undefined || sp.chance_sides === "" ? 20 : sp.chance_sides;
+    } else {
+      payload.percent =
+        sp?.chance_percent === undefined || sp.chance_percent === "" ? 30 : sp.chance_percent;
+    }
+    return JSON.stringify(payload);
   }
   const payload: Record<string, unknown> = {
     endpoint: sp?.endpoint || "",

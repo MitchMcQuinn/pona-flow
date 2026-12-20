@@ -61,6 +61,7 @@ from . import execution_call
 from . import execution_contract
 from . import execution_join
 from . import execution_operation
+from . import execution_chance
 from . import execution_wait
 from . import execution_loop
 from . import graph
@@ -549,6 +550,8 @@ def _execute_step(
         return {"_ok": True}
     if kind == "operation":
         return {"_ok": True}
+    if kind == "chance":
+        return {"_ok": True}
     if str(step.get("endpoint") or "").strip():
         return _execute_endpoint_step(space_id, step, resolved)
     return {}
@@ -589,7 +592,7 @@ def _bind_transport_outcome(
     if query_id:
         resolved["ok"] = True
         return
-    if kind == "wait" or kind == "join" or kind == "operation":
+    if kind == "wait" or kind == "join" or kind == "operation" or kind == "chance":
         resolved["ok"] = True
         return
     if kind == "code":
@@ -1766,6 +1769,21 @@ def run_execution(
                     },
                     audit_id=audit_id,
                 )
+        if str(step.get("kind") or "").strip() == "chance":
+            try:
+                execution_chance.apply(step, resolved)
+            except ValueError as e:
+                return _finish_run(
+                    state_id,
+                    {
+                        "status": "error",
+                        "state_id": state_id,
+                        "message": str(e),
+                        "resolved": resolved,
+                        **_execution_evidence(executed, executed_count),
+                    },
+                    audit_id=audit_id,
+                )
 
         if retryable:
             ok = bool(final_response.get("_ok"))
@@ -1808,6 +1826,8 @@ def run_execution(
             executed_entry["kind"] = "join"
         elif str(step.get("kind") or "").strip() == "operation":
             executed_entry["kind"] = "operation"
+        elif str(step.get("kind") or "").strip() == "chance":
+            executed_entry["kind"] = "chance"
         if loop and step_id in loop_body:
             # A body step appears once per pass; stamp the pass so a repeated entry
             # in the trace is readable.

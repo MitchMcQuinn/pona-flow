@@ -40,7 +40,7 @@ export interface GraphNodeRow {
   // strict types as the composer (HTTP verb union; object body) rather than string/unknown.
   sequencial_properties?: {
     query_id?: string;
-    step_type?: "http" | "code" | "wait" | "join" | "operation";
+    step_type?: "http" | "code" | "wait" | "join" | "operation" | "chance";
     endpoint?: string;
     method?: "GET" | "POST" | "PUT" | "PATCH" | "DELETE";
     headers?: Record<string, unknown>;
@@ -91,6 +91,12 @@ export interface GraphNodeRow {
       value: string | number | boolean;
       collision?: "overwrite" | "skip" | "append" | "sequence" | "add" | "subtract";
     }>;
+    chance_mode?: "dice" | "percent";
+    chance_name?: string;
+    chance_collision?: "overwrite" | "skip" | "append" | "sequence";
+    chance_count?: number | string;
+    chance_sides?: number | string;
+    chance_percent?: number | string;
   };
   /** Custom-endpoint STEP input parameters (from the entities ``parameters`` column). */
   parameters?: Array<Record<string, unknown>>;

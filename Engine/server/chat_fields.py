@@ -104,7 +104,7 @@ _CHOICE_FIELDS = frozenset({"select", "checkbox", "radio"})
 _CHART_COLORS = ("accent.4", "violet.5", "pink.5", "cyan.4", "teal.4", "red.4")
 _BUTTON_COLORS = ("accent", "cyan", "violet", "red", "gray")
 _ALERT_COLORS = ("yellow", "cyan", "red", "violet", "gray")
-_STEP_KEYS = ("http_step", "wait_step", "join_step", "operation_step")
+_STEP_KEYS = ("http_step", "wait_step", "join_step", "operation_step", "chance_step")
 _ESCAPE = frozenset({"cypher", "sqlite", "builder_config", "query"})
 _LABEL_KEYS = {
     "upsert_schema": ("attributive_label",),
@@ -886,6 +886,17 @@ _assignment = _obj(
     },
     check=_check_assignment,
 )
+_chance_step = _obj(
+    "Chance STEP. Dice writes a total. Percent writes true or false.",
+    {
+        "mode": _enum(("dice", "percent"), required=True),
+        "name": _str("must be a parameter name.", required=True, pattern=_PARAM, invalid="1bad"),
+        "collision": _enum(_COLLISIONS),
+        "count": _duration("must be a whole number from 1 to 100, or exactly $name.", minimum=1, maximum=100, integer=True, invalid=0),
+        "sides": _duration("must be a whole number from 2 to 1000, or exactly $name.", minimum=2, maximum=1000, integer=True, invalid=1),
+        "percent": _duration("must be a whole number from 0 to 100, or exactly $name.", minimum=0, maximum=100, integer=True, invalid=-1),
+    },
+)
 _operation_step = _obj(
     "Operation STEP. It evaluates a boolean from the current run and writes literals back.",
     {
@@ -1153,6 +1164,7 @@ def _operation_fields() -> dict[str, Any]:
         "wait_step": _wait,
         "join_step": _obj("A join step has no settings.", {}),
         "operation_step": _operation_step,
+        "chance_step": _chance_step,
         "add_as_sequence": _bool("must be true or false. Only a single new STEP can be published as a sequence."),
         "execute": _bool("must be true or false. Only a create INSTANCE or SCHEMA runs on accept."),
         "runtime_enabled": _bool(),
@@ -1438,6 +1450,10 @@ def _align_query(payload: dict[str, Any]) -> None:
     wait = payload.get("wait_step")
     if isinstance(wait, dict):
         _align_enum(wait, "mode", ("duration", "until", "event"))
+    chance = payload.get("chance_step")
+    if isinstance(chance, dict):
+        _align_enum(chance, "mode", ("dice", "percent"))
+        _align_enum(chance, "collision", _COLLISIONS)
     step = payload.get("operation_step")
     if isinstance(step, dict):
         _align_enum(step, "collision", _COLLISIONS)
@@ -1611,9 +1627,9 @@ def _rules_query(payload: dict[str, Any], problems: list[str]) -> None:
     steps = [name for name in _STEP_KEYS if isinstance(payload.get(name), dict)]
     if operation == "create" and label == "STEP":
         if len(steps) > 1:
-            _fail(problems, "payload", f"{', '.join(steps)} are mutually exclusive. A create STEP has one of http_step, wait_step, join_step, or operation_step.")
+            _fail(problems, "payload", f"{', '.join(steps)} are mutually exclusive. A create STEP has one of http_step, wait_step, join_step, operation_step, or chance_step.")
         elif not steps:
-            _fail(problems, "payload", "needs http_step, wait_step, join_step, or operation_step.")
+            _fail(problems, "payload", "needs http_step, wait_step, join_step, operation_step, or chance_step.")
         if payload.get("execute") is True:
             _fail(problems, "payload.execute", "is only for a create INSTANCE or SCHEMA. A STEP is saved, not executed.")
         if str(payload.get("attributive_label") or "").startswith("$"):
@@ -2153,6 +2169,40 @@ _SAMPLES: list[tuple[str, str, dict[str, Any]]] = [
             "node_label": "STEP",
             "attributive_label": "join_arms",
             "join_step": {},
+        },
+    ),
+    (
+        "upsert_query",
+        "chance percent",
+        {
+            "name": "Ambush",
+            "kind": "operation",
+            "operation": "create",
+            "node_label": "STEP",
+            "attributive_label": "ambush",
+            "chance_step": {
+                "mode": "percent",
+                "name": "ambush",
+                "collision": "overwrite",
+                "percent": 30,
+            },
+        },
+    ),
+    (
+        "upsert_query",
+        "chance dice",
+        {
+            "name": "Roll d20",
+            "kind": "operation",
+            "operation": "create",
+            "node_label": "STEP",
+            "attributive_label": "roll_d20",
+            "chance_step": {
+                "mode": "dice",
+                "name": "d20",
+                "count": 1,
+                "sides": 20,
+            },
         },
     ),
     (

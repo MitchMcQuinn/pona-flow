@@ -132,7 +132,7 @@ on an empty list.
 | **Instance** | Your organization's private copy of pona flow |
 | **Space** | A workspace / project environment inside your instance |
 | **Sequence** | A workflow you can run. Some have many steps (marked with an icon in the nav); some have one |
-| **Step** | One action inside a sequence (read data, call an API, branch on a condition, etc.) |
+| **Step** | One action inside a sequence (read data, call an API, branch on a condition, roll dice or a percent chance, etc.) |
 | **Schema** | A template describing what kind of data something is |
 | **Instance (data)** | An actual record that follows a schema (e.g. a specific company or person) |
 | **Builder** | The tool on the right where you design queries and workflows |
@@ -162,7 +162,8 @@ Open the gear in the top bar (space settings) to change the space name or option
 3. Design a query or sequence and save it to the catalog.
 
 Building workflows has a learning curve. Start with a new sequence in the builder and
-customize over time.
+customize over time. A chance step rolls dice or draws a percent and writes the result
+into the run. A simulated event, under events, can also pick a weighted outcome on each tic.
 
 ### Connect external data (Neo4j)
 

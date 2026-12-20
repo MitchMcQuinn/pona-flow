@@ -1936,7 +1936,8 @@ class ChatPlanTest(unittest.TestCase):
         self.assertTrue(chat_plan.howto_only("How do I repeat a step 3 times?"))
         chance = chat_plan.workbench_howto("How does a 30% chance work?")
         self.assertIn("30", chance)
-        self.assertIn("70", chance)
+        self.assertIn("chance step", chance)
+        self.assertIn("percent", chance)
         self.assertIn("for (fixed count)", chat_plan.workbench_howto("How can a step repeat?"))
         thread = chat_store.create_thread(self.space_id, self.principal.user_id, "How")
 

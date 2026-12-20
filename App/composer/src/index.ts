@@ -26,6 +26,7 @@ import {
   isStepWait,
   isStepJoin,
   isStepOperation,
+  isStepChance,
   stepEntityPayload
 } from "./step/endpoint.js";
 import { instanceCreateIdParamName } from "./entity/ids.js";
@@ -94,6 +95,7 @@ export type {
   PropertyBinding,
   GraphIdBinding,
   StepType,
+  ChanceMode,
   OperationJunction,
   OperationOperator,
   OperationCollision,
@@ -197,6 +199,7 @@ export interface ComposerApi {
   isStepWait(sp: SequencialProperties | null | undefined): boolean;
   isStepJoin(sp: SequencialProperties | null | undefined): boolean;
   isStepOperation(sp: SequencialProperties | null | undefined): boolean;
+  isStepChance(sp: SequencialProperties | null | undefined): boolean;
   stepEntityPayload(sp: SequencialProperties | null | undefined): string;
   composeStepWrapEntitySql(params: {
     entityId: string;
@@ -237,6 +240,7 @@ export const composer: ComposerApi = {
   isStepWait,
   isStepJoin,
   isStepOperation,
+  isStepChance,
   composeStepWrapEntitySql,
   composeStepWrapGraphCypher,
   composeOneStepSequenceCypher,

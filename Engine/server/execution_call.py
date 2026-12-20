@@ -31,7 +31,7 @@ def is_retryable_step(step: dict[str, Any]) -> bool:
     if str(step.get("query_id") or "").strip():
         return False
     kind = str(step.get("kind") or "").strip()
-    if kind in ("wait", "join", "code", "operation"):
+    if kind in ("wait", "join", "code", "operation", "chance"):
         return False
     return bool(str(step.get("endpoint") or "").strip())
 

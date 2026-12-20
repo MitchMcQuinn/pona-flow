@@ -5,6 +5,8 @@ import {
   formatStepBodyJson,
   HTTP_DEFAULT_TIMEOUT_SECONDS,
   operationStepWarnings,
+  chanceStepWarnings,
+  defaultChanceStep,
   validateStepBodyJson,
   waitStepWarnings,
   type OperationEvaluation,
@@ -27,6 +29,7 @@ import { DurationField } from "./DurationField";
 import { StepBodyEditor } from "./StepBodyEditor";
 import { StepResponseParametersSection } from "./StepResponseParametersSection";
 import { OperationStepConfig } from "./OperationStepConfig";
+import { ChanceStepConfig } from "./ChanceStepConfig";
 
 const HTTP_METHODS: HttpMethod[] = ["GET", "POST", "PUT", "PATCH", "DELETE"];
 
@@ -136,7 +139,9 @@ export function StepSequencialConfig({
           ? "join"
           : sp.step_type === "operation"
             ? "operation"
-            : "http";
+            : sp.step_type === "chance"
+              ? "chance"
+              : "http";
   const waitMode: WaitMode =
     sp.wait_mode === "until" || sp.wait_mode === "event" ? sp.wait_mode : "duration";
 
@@ -272,6 +277,29 @@ export function StepSequencialConfig({
   }, [stepType, sp.operation_evaluation, sp.operation_assignments]);
 
   useEffect(() => {
+    if (stepType !== "chance") return;
+    const warnings = chanceStepWarnings({
+      ...sp,
+      step_type: "chance",
+      ...defaultChanceStep(),
+      ...sp
+    });
+    reportCheck({
+      valid: warnings.length === 0,
+      message: warnings[0] ?? "valid"
+    });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [
+    stepType,
+    sp.chance_mode,
+    sp.chance_name,
+    sp.chance_collision,
+    sp.chance_count,
+    sp.chance_sides,
+    sp.chance_percent
+  ]);
+
+  useEffect(() => {
     if (stepType !== "wait" || !state.spaceId) return;
     let cancelled = false;
     setEventsLoadError(null);
@@ -305,6 +333,19 @@ export function StepSequencialConfig({
         step_type: "operation",
         operation_evaluation: sp.operation_evaluation ?? defaultOperationEvaluation(),
         operation_assignments: sp.operation_assignments ?? []
+      });
+      return;
+    }
+    if (next === "chance") {
+      commitSequencial({
+        step_type: "chance",
+        ...defaultChanceStep(),
+        chance_mode: sp.chance_mode ?? "percent",
+        chance_name: sp.chance_name ?? "chance",
+        chance_collision: sp.chance_collision ?? "overwrite",
+        chance_count: sp.chance_count ?? 1,
+        chance_sides: sp.chance_sides ?? 20,
+        chance_percent: sp.chance_percent ?? 30
       });
       return;
     }
@@ -362,7 +403,8 @@ export function StepSequencialConfig({
                 { value: "http", label: "request" },
                 { value: "wait", label: "wait" },
                 { value: "join", label: "join" },
-                { value: "operation", label: "operation" }
+                { value: "operation", label: "operation" },
+                { value: "chance", label: "chance" }
               ]}
               onChange={switchStepType}
             />
@@ -469,6 +511,8 @@ export function StepSequencialConfig({
               assignments={sp.operation_assignments ?? []}
               onChange={commitSequencial}
             />
+          ) : stepType === "chance" ? (
+            <ChanceStepConfig sp={sp} onChange={commitSequencial} />
           ) : (
             <>
               <div className="builderField" data-issue="step-endpoint">
@@ -547,7 +591,7 @@ export function StepSequencialConfig({
         </>
       )}
 
-      {stepType === "wait" || stepType === "join" || stepType === "operation" ? null : (
+      {stepType === "wait" || stepType === "join" || stepType === "operation" || stepType === "chance" ? null : (
         <StepResponseParametersSection
           items={sp.response_parameters ?? []}
           onChange={setResponseParameters}

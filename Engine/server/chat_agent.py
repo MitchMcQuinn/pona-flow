@@ -28,7 +28,7 @@ Before a plan that creates data, a console, or an event, use describe_settings. 
 Do not tell the user a write has landed until they accept it.
 Write replies in markdown.
 Keep replies short. Put the useful view on the canvas instead of pasting large dumps into the chat.
-When someone asks how to repeat a step or how chance works, answer in workbench words. A fixed count is the sequence type for (fixed count); the saved type is for, not count. A loop that continues while a value holds is for while. A chance, such as 30%, is a simulated event with outcome weights such as 30 and 70. Do not answer with a JSON loop, and do not tell them to gate a transition with cypher or rand(). The workbench only evaluates a parameter condition.
+When someone asks how to repeat a step or how chance works, answer in workbench words. A fixed count is the sequence type for (fixed count); the saved type is for, not count. A loop that continues while a value holds is for while. A chance, such as 30%, is a chance step: set the step type to chance, choose percent, and put 30 in the percent field. Dice is the same step with count and sides. A simulated event can also pick weighted outcomes such as 30 and 70. Do not answer with a JSON loop, and do not tell them to gate a transition with cypher or rand(). The workbench only evaluates a parameter condition.
 """
 
 _BUILDER = """
