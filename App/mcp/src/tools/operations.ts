@@ -276,7 +276,7 @@ const intentSchema = {
     })
     .optional()
     .describe(
-      "Creates a custom-endpoint STEP node. Mutually exclusive with wait_step, join_step, and operation_step. Publishes ok (boolean) and status (HTTP code) into run state for edge conditions. Use this to call local-llm-server (POST /configs/<id>/generate)."
+      "Creates a custom-endpoint STEP node. Mutually exclusive with wait_step, join_step, operation_step, and chance_step. Publishes ok (boolean) and status (HTTP code) into run state for edge conditions. Use this to call local-llm-server (POST /configs/<id>/generate)."
     ),
   wait_step: z
     .object({
@@ -304,7 +304,7 @@ const intentSchema = {
     .optional()
     .describe(
       "Creates a Wait STEP that parks the run without blocking the request thread. " +
-        "Mutually exclusive with http_step, join_step, and operation_step."
+        "Mutually exclusive with http_step, join_step, operation_step, and chance_step."
     ),
   join_step: z
     .object({})
@@ -312,7 +312,7 @@ const intentSchema = {
     .describe(
       "Creates a Join STEP: a barrier that continues only after every taken inbound arm " +
         "has finished. Incoming POINTS_TO edges are the arms; the outgoing edge is then. " +
-        "Does not run arms in parallel. Mutually exclusive with http_step, wait_step, and operation_step."
+        "Does not run arms in parallel. Mutually exclusive with http_step, wait_step, operation_step, and chance_step."
     ),
   operation_step: z
     .object({
@@ -401,7 +401,33 @@ const intentSchema = {
     .describe(
       "Creates an Operation STEP that evaluates a boolean from the current run's parameters " +
         "and writes that boolean plus matching assignments back into the run. Does not query " +
-        "the graph. Mutually exclusive with http_step, wait_step, and join_step."
+        "the graph. Mutually exclusive with http_step, wait_step, join_step, and chance_step."
+    ),
+  chance_step: z
+    .object({
+      mode: z.enum(["dice", "percent"]).describe("dice writes a total. percent writes true or false."),
+      name: z.string().describe("Parameter name the result is written under."),
+      collision: z
+        .enum(["overwrite", "skip", "append", "sequence"])
+        .optional()
+        .describe("How the result is written when that name already exists. Default overwrite."),
+      count: z
+        .union([z.number().int().min(1).max(100), z.string()])
+        .optional()
+        .describe("dice mode: how many dice, or exactly $name. Default 1."),
+      sides: z
+        .union([z.number().int().min(2).max(1000), z.string()])
+        .optional()
+        .describe("dice mode: sides on each die, or exactly $name. Default 20."),
+      percent: z
+        .union([z.number().int().min(0).max(100), z.string()])
+        .optional()
+        .describe("percent mode: 0 to 100, or exactly $name. Default 30."),
+    })
+    .optional()
+    .describe(
+      "Creates a Chance STEP that rolls dice or draws a percent and writes the result into the run. " +
+        "Does not query the graph. Mutually exclusive with http_step, wait_step, join_step, and operation_step."
     ),
   where: z
     .array(

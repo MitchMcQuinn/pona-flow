@@ -11,6 +11,10 @@ this instance.
 Time events and external events are unchanged. See [EXTERNAL-EVENTS.md](EXTERNAL-EVENTS.md)
 for inbound webhooks.
 
+A sequence that needs one dice roll or one percent chance can use a chance step instead.
+That step writes the roll or the true/false result into the run, and a later decision or
+link can branch on it. Use a simulated event when the chance belongs to a tic timeline.
+
 ---
 
 ## 1. What a tic does

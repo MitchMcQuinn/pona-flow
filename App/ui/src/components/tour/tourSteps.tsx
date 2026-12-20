@@ -126,8 +126,9 @@ export const TOUR_STEPS: TourStep[] = [
     body: (
       <p>
         an event starts a sequence automatically, either on a schedule (say, every monday at
-        9am) or when something happens in another app. that way nobody has to remember to press
-        the button.
+        9am) or when something happens in another app. a simulated event picks a weighted
+        outcome on each tic, which is one way to run a world with chance. that way nobody has
+        to remember to press the button.
       </p>
     )
   },

@@ -1050,10 +1050,13 @@ def workbench_howto(text: str) -> str:
         )
     if asks_chance:
         parts.append(
-            "A chance, such as 30%, is a simulated event with two outcomes. "
-            "Give the outcomes weights, for example 30 and 70. "
-            "On a transition, the workbench only evaluates a parameter condition. "
-            "A cypher condition, including rand(), is not evaluated."
+            "A chance, such as 30%, is a chance step. Set the step type to chance, "
+            "choose percent, and put 30 in the percent field. The result name is true "
+            "or false, and a later link can branch on it. Dice is the same step with "
+            "count and sides, and it writes the total. A simulated event can also pick "
+            "weighted outcomes, for example 30 and 70. On a transition, the workbench "
+            "only evaluates a parameter condition. A cypher condition, including rand(), "
+            "is not evaluated."
         )
     return " ".join(parts)
 

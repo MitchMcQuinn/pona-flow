@@ -454,6 +454,17 @@ def _build_step(
         step["evaluation"] = evaluation if isinstance(evaluation, dict) else {}
         assignments = payload.get("assignments")
         step["assignments"] = assignments if isinstance(assignments, list) else []
+    elif kind == "chance":
+        step["kind"] = "chance"
+        mode = str(payload.get("mode") or "percent").strip() or "percent"
+        step["mode"] = mode
+        step["name"] = str(payload.get("name") or "").strip()
+        step["collision"] = str(payload.get("collision") or "overwrite").strip() or "overwrite"
+        if mode == "dice":
+            step["count"] = payload.get("count", 1)
+            step["sides"] = payload.get("sides", 20)
+        else:
+            step["percent"] = payload.get("percent", 30)
     else:
         _attach_call_policy(step, payload)
     return step
@@ -494,6 +505,9 @@ def _step_return_aliases(payload: dict[str, Any], fetch_query: Any) -> list[str]
         for item in payload.get("assignments") or []:
             if isinstance(item, dict):
                 add(item.get("key"))
+    elif kind == "chance":
+        add("ok")
+        add(payload.get("name"))
     elif kind in ("wait", "join", "code"):
         add("ok")
     else:

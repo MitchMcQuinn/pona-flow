@@ -682,6 +682,21 @@ def list_graph_nodes_by_label(space_id: str, node_label: str) -> list[dict[str, 
                         "operation_assignments": assignments if isinstance(assignments, list) else [],
                     }
                     node["parameters"] = _fetch_entity_parameters(space_id, entity_id, "STEP")
+                elif str(payload.get("kind") or "").strip() == "chance":
+                    mode = str(payload.get("mode") or "percent").strip() or "percent"
+                    sequencial = {
+                        "step_type": "chance",
+                        "chance_mode": mode if mode in ("dice", "percent") else "percent",
+                        "chance_name": str(payload.get("name") or ""),
+                        "chance_collision": str(payload.get("collision") or "overwrite"),
+                    }
+                    if sequencial["chance_mode"] == "dice":
+                        sequencial["chance_count"] = payload.get("count", 1)
+                        sequencial["chance_sides"] = payload.get("sides", 20)
+                    else:
+                        sequencial["chance_percent"] = payload.get("percent", 30)
+                    node["sequencial_properties"] = sequencial
+                    node["parameters"] = _fetch_entity_parameters(space_id, entity_id, "STEP")
                 else:
                     headers = payload.get("headers")
                     # Custom-endpoint STEP nodes are editable in the update flow, so

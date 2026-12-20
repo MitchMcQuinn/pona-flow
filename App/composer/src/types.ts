@@ -72,8 +72,10 @@ export interface StepResponseParameter {
   default_value?: string;
 }
 
-/** Custom STEP execution kind: HTTP request (default/legacy), leftover archived code, wait, join, or operation. */
-export type StepType = "http" | "code" | "wait" | "join" | "operation";
+/** Custom STEP execution kind: HTTP request (default/legacy), leftover archived code, wait, join, operation, or chance. */
+export type StepType = "http" | "code" | "wait" | "join" | "operation" | "chance";
+/** How a chance STEP draws: dice total, or a percent that writes true or false. */
+export type ChanceMode = "dice" | "percent";
 /** How an operation STEP combines its groups, or the statements inside one group. */
 export type OperationJunction = "AND" | "OR";
 /** Comparison vocabulary for an operation statement. EXISTS and IS EMPTY take no Y. */
@@ -136,7 +138,7 @@ export type WaitDurationUnit = "seconds" | "minutes" | "hours";
 
 export interface SequencialProperties {
   query_id?: string;
-  /** Omitted/"http" -> endpoint step (legacy payloads); "code" -> leftover archived kind; "wait" -> park the run; "join" -> barrier until taken arms finish; "operation" -> evaluate and assign run parameters. */
+  /** Omitted/"http" -> endpoint step (legacy payloads); "code" -> leftover archived kind; "wait" -> park the run; "join" -> barrier until taken arms finish; "operation" -> evaluate and assign run parameters; "chance" -> roll dice or draw a percent. */
   step_type?: StepType;
   endpoint?: string;
   method?: HttpMethod;
@@ -168,6 +170,18 @@ export interface SequencialProperties {
   operation_evaluation?: OperationEvaluation;
   /** Operation STEP: typed literals written when `when` matches the result. */
   operation_assignments?: OperationAssignment[];
+  /** Chance STEP: dice or percent. */
+  chance_mode?: ChanceMode;
+  /** Chance STEP: parameter name the result is written under. */
+  chance_name?: string;
+  /** Chance STEP: how the result is written when the name already exists. */
+  chance_collision?: OperationCollision;
+  /** Chance STEP dice: how many dice, or exactly `$name`. */
+  chance_count?: number | string;
+  /** Chance STEP dice: sides on each die, or exactly `$name`. */
+  chance_sides?: number | string;
+  /** Chance STEP percent: 0 to 100, or exactly `$name`. */
+  chance_percent?: number | string;
 }
 
 export interface CypherConditionPredicate {

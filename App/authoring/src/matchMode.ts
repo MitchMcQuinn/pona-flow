@@ -262,7 +262,8 @@ function isCustomEndpointNode(node: NodePattern): boolean {
     sp.step_type === "wait" ||
     sp.step_type === "join" ||
     sp.step_type === "code" ||
-    sp.step_type === "operation"
+    sp.step_type === "operation" ||
+    sp.step_type === "chance"
   ) {
     return true;
   }

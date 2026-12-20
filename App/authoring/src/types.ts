@@ -16,6 +16,7 @@ export type {
   PropertyBinding,
   GraphIdBinding,
   StepType,
+  ChanceMode,
   OperationJunction,
   OperationOperator,
   OperationCollision,

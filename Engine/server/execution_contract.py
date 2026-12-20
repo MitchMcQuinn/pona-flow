@@ -277,6 +277,21 @@ def attach_decision_inputs(
                 continue
             params.append(dict(spec))
             existing.add(name)
+        if str(step.get("kind") or "").strip() == "chance":
+            from . import execution_chance
+
+            for name in execution_chance.chance_input_names(step):
+                if name in existing or name in produced or name in own:
+                    continue
+                params.append(
+                    {
+                        "name": name,
+                        "value_type": "number",
+                        "is_required": True,
+                        "description": "Read by a chance step.",
+                    }
+                )
+                existing.add(name)
         produced |= own
 
 
@@ -308,6 +323,10 @@ def accepted_input_names(
                 waited = operand_name(step.get(key))
                 if waited:
                     names.add(waited)
+        if str(step.get("kind") or "").strip() == "chance":
+            from . import execution_chance
+
+            names.update(execution_chance.chance_input_names(step))
     if isinstance(loop, dict) and str(loop.get("type") or "") == "for_while":
         condition = loop.get("condition") if isinstance(loop.get("condition"), dict) else {}
         tested = str(condition.get("parameter") or "").strip()
