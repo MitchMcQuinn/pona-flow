@@ -9,6 +9,7 @@
 import { isValidParameterName } from "./stepBodyParams.js";
 import type {
   OperationAssignment,
+  OperationAssignmentCollision,
   OperationAssignmentType,
   OperationAssignmentWhen,
   OperationCollision,
@@ -28,6 +29,12 @@ export const OPERATION_COLLISIONS: readonly OperationCollision[] = [
   "append",
   "sequence"
 ];
+export const OPERATION_ASSIGNMENT_COLLISIONS: readonly OperationAssignmentCollision[] = [
+  ...OPERATION_COLLISIONS,
+  "add",
+  "subtract"
+];
+const MATH_COLLISIONS = new Set<OperationAssignmentCollision>(["add", "subtract"]);
 export const OPERATION_OPERATORS: readonly OperationOperator[] = [
   "=",
   "<>",
@@ -190,9 +197,11 @@ export function operationStepWarnings(sp: SequencialProperties | null | undefine
     const assignmentCollision = item.collision ?? collision;
     if (
       !assignmentCollision ||
-      !(OPERATION_COLLISIONS as readonly string[]).includes(assignmentCollision)
+      !(OPERATION_ASSIGNMENT_COLLISIONS as readonly string[]).includes(assignmentCollision)
     ) {
-      warnings.push(`${at} collision must be overwrite, skip, append, or sequence.`);
+      warnings.push(`${at} collision must be overwrite, skip, append, sequence, add, or subtract.`);
+    } else if (MATH_COLLISIONS.has(assignmentCollision) && item.type !== "number") {
+      warnings.push(`${at} add and subtract need a number assignment.`);
     }
     warnings.push(...assignmentValueWarnings(item).map((message) => `${at}: ${message}`));
   });

@@ -1,8 +1,8 @@
 import { Fragment } from "react";
 import {
+  OPERATION_ASSIGNMENT_COLLISIONS,
   OPERATION_ASSIGNMENT_TYPES,
   OPERATION_ASSIGNMENT_WHENS,
-  OPERATION_COLLISIONS,
   OPERATION_JUNCTIONS,
   OPERATION_OPERATORS,
   emptyOperationAssignment,
@@ -11,9 +11,9 @@ import {
   isUnaryOperationOperator,
   isValidParameterName,
   type OperationAssignment,
+  type OperationAssignmentCollision,
   type OperationAssignmentType,
   type OperationAssignmentWhen,
-  type OperationCollision,
   type OperationEvaluation,
   type OperationJunction,
   type OperationOperand,
@@ -437,22 +437,33 @@ export function OperationStepConfig({
                   </select>
                 </div>
                 <div className="builderField">
-                  <FieldLabel tip="overwrite replaces, skip keeps the current value, append adds on, sequence uses key_2, key_3, and so on.">
+                  <FieldLabel tip="overwrite replaces, skip keeps the current value, append adds on, sequence uses key_2, key_3, and so on. add and subtract change a number by the value.">
                     collision
                   </FieldLabel>
                   <select
                     data-testid={`builder-operation-collision-${index}`}
                     value={item.collision ?? evaluation.collision}
                     onChange={(e) => {
+                      const collision = e.target.value as OperationAssignmentCollision;
+                      const math = collision === "add" || collision === "subtract";
                       const next = assignments.map((row, i) =>
                         i === index
-                          ? { ...row, collision: e.target.value as OperationCollision }
+                          ? {
+                              ...row,
+                              collision,
+                              ...(math
+                                ? {
+                                    type: "number" as const,
+                                    value: typeof row.value === "number" && Number.isFinite(row.value) ? row.value : 0
+                                  }
+                                : {})
+                            }
                           : row
                       );
                       commitAssignments(next);
                     }}
                   >
-                    {OPERATION_COLLISIONS.map((mode) => (
+                    {OPERATION_ASSIGNMENT_COLLISIONS.map((mode) => (
                       <option key={mode} value={mode}>
                         {mode}
                       </option>

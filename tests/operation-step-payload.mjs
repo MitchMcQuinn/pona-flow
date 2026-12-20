@@ -30,6 +30,7 @@ const payload = JSON.parse(
     },
     operation_assignments: [
       { when: "true", type: "boolean", key: " has_seniority ", value: true, collision: "skip" },
+      { when: "always", type: "number", key: "hp", value: 25, collision: "subtract" },
     ],
   })
 );
@@ -43,5 +44,7 @@ assert.equal(payload.evaluation.groups[0].statements[1].y, undefined);
 assert.equal(payload.assignments[0].key, "has_seniority");
 assert.equal(payload.assignments[0].value, true);
 assert.equal(payload.assignments[0].collision, "skip");
+assert.equal(payload.assignments[1].collision, "subtract");
+assert.equal(payload.assignments[1].value, 25);
 
 console.log("All operation-step-payload checks passed.");
