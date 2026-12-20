@@ -41,6 +41,7 @@ from .execution_compose import (  # noqa: F401
     compose_and_store,
     compose_execution_package,
     for_while_undeclared_name_save_problem,
+    join_policy_save_problem,
     loop_referenceable_names_for_sequence,
     enumerate_sequence_operation_ids,
     preview_sequence_inputs,

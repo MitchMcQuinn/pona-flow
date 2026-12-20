@@ -96,6 +96,16 @@ async def queries_upsert(
             )
             if undeclared:
                 raise bad_request(undeclared)
+            join_problem = execution_compose.join_policy_save_problem(
+                space_id,
+                query_id=row_id,
+                cypher=[str(s) for s in cypher],
+                parameters=parameters if isinstance(parameters, list) else [],
+                loop_config=loop_config_raw,
+                builder_config=builder_config_raw,
+            )
+            if join_problem:
+                raise bad_request(join_problem)
         # A sequence's catalog name is the workspace title. On create it also becomes
         # the wrapping STEP attributive_label, so reject names already used by another
         # sequence in any space that shares this space's graph. A later rename may

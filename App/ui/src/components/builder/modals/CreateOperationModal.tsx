@@ -24,6 +24,8 @@ interface CreateOperationModalProps {
   existingGroups?: string[];
   takenSequenceNames?: string[];
   variant?: SaveAsSequenceVariant;
+  /** A join is saved as a STEP; it is not filed as a one-step sequence. */
+  joinStep?: boolean;
 }
 
 const VARIANT_HINT: Record<SaveAsSequenceVariant, string> = {
@@ -40,7 +42,8 @@ export function CreateOperationModal({
   initialName = "",
   existingGroups = [],
   takenSequenceNames = [],
-  variant = "query"
+  variant = "query",
+  joinStep = false
 }: CreateOperationModalProps) {
   const [name, setName] = useState(() => finalizeAttributiveLabelInput(initialName));
   const [description, setDescription] = useState("");
@@ -81,7 +84,9 @@ export function CreateOperationModal({
       >
         <h2 style={{ marginTop: 0 }}>save as sequence</h2>
         <p className="muted" style={{ marginTop: 0, fontSize: 12 }}>
-          {VARIANT_HINT[variant]}
+          {joinStep
+            ? "save this join step. a join needs inbound steps, so it is not added as a one-step sequence."
+            : VARIANT_HINT[variant]}
         </p>
 
         <div className="builderFormFieldset">

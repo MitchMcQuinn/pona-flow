@@ -166,8 +166,9 @@ async def sequence_compose(
     except PermissionError as e:
         raise HTTPException(403, str(e))
     except ValueError as e:
-        # A missing cycle, a second cycle, or a bad loop config is an authoring
-        # problem. Keep the message compose already raises; do not turn it into 500.
+        # A missing cycle, a second cycle, a bad loop config, or a join with no
+        # inbound arm is an authoring problem. Keep the message compose already
+        # raises; do not turn it into 500.
         raise bad_request(str(e))
     except Exception as e:
         sys.stderr.write(f"sequence-compose error: {e}\n")

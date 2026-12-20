@@ -122,6 +122,18 @@ def _queued_arm_can_reach(
     return False
 
 
+def is_join_policy_error(message: str) -> bool:
+    """True when ``message`` is a compose-time join policy refusal."""
+    text = str(message or "")
+    if "Join step " not in text:
+        return False
+    return (
+        "has no incoming transition in this sequence" in text
+        or "sits inside a loop body" in text
+        or "can reach another join" in text
+    )
+
+
 def reject_join_policy(
     steps: dict[str, dict[str, Any]], loop: dict[str, Any] | None = None
 ) -> None:

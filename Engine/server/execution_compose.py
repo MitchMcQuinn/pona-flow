@@ -766,6 +766,90 @@ def for_while_undeclared_name_save_problem(
     return None
 
 
+def join_policy_save_problem(
+    space_id: str,
+    *,
+    query_id: str,
+    cypher: list[Any],
+    parameters: list[Any],
+    loop_config: Any,
+    builder_config: Any = None,
+) -> str | None:
+    """Save-time refusal when a sequence's joins cannot run.
+
+    A join with no inbound arm, a join inside a loop body, and nested joins are
+    the same authoring mistakes compose already raises. A one-step wrap of a
+    join STEP is always the first of those: inbound arms sit upstream of the
+    entry, so they are never in that sequence.
+    """
+    sid = (space_id or "").strip()
+    row = {
+        "id": query_id,
+        "kind": "sequence",
+        "cypher": cypher,
+        "parameters": parameters if isinstance(parameters, list) else [],
+        "builder_config": builder_config if isinstance(builder_config, dict) else {},
+        "loop_config": loop_config,
+    }
+    walk = _StepWalk(sid, str(row.get("id") or ""))
+    scope = sequence_scope.resolve_sequence_scope(row)
+    walk.enqueue_scope(scope, row.get("cypher") or [])
+    traverse = scope.get("mode") == sequence_scope.MODE_OPEN
+
+    steps: dict[str, dict[str, Any]] = {}
+    available_parameters: list[dict[str, Any]] = []
+    query_cache: dict[str, dict[str, Any] | None] = {}
+
+    def fetch_query(qid_raw: str) -> dict[str, Any] | None:
+        qid = (qid_raw or "").strip()
+        if not qid:
+            return None
+        if qid not in query_cache:
+            query_cache[qid] = catalog.fetch_query_for_compose(qid, sid)
+        return query_cache[qid]
+
+    for node_id, entity in walk.steps():
+        steps[node_id] = _build_step(
+            node_id, entity, walk.adjacency, fetch_query, walk.allow_edge
+        )
+        payload = entity.get("payload") or {}
+        aliases = _step_return_aliases(payload, fetch_query)
+        if aliases:
+            available_parameters.append(
+                {
+                    "step_id": node_id,
+                    "label": str(entity.get("attributive_label") or ""),
+                    "aliases": aliases,
+                }
+            )
+        if traverse:
+            walk.enqueue_targets(node_id)
+
+    in_scope = set(steps.keys())
+    for step in steps.values():
+        step["next"] = [
+            transition
+            for transition in step.get("next") or []
+            if transition.get("id") in in_scope
+        ]
+
+    loop = None
+    try:
+        loop = execution_loop.analyze_loop(
+            steps,
+            loop_config,
+            next(iter(steps), None),
+            _alias_source_steps(available_parameters),
+        )
+    except ValueError:
+        loop = None
+    try:
+        execution_join.reject_join_policy(steps, loop)
+    except ValueError as exc:
+        return str(exc)
+    return None
+
+
 def compose_execution_package(space_id: str, sequence_query_id: str) -> dict[str, Any]:
     """
     Build an EXECUTION package for a sequence by walking its STEP chain.
