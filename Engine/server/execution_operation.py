@@ -18,10 +18,16 @@ assignment, in that order:
 - skip: set the key only when it is absent
 - append: concatenate two strings; push onto a list; otherwise wrap and push
 - sequence: set the key when absent, otherwise ``key_2``, ``key_3``, ...
+- add: add a number to the current numeric value
+- subtract: subtract a number from the current numeric value
+
+Add and subtract apply to assignments. The evaluation boolean still uses the
+first four policies.
 """
 
 from __future__ import annotations
 
+import math
 import re
 from typing import Any
 
@@ -31,6 +37,8 @@ _NAME_RE = re.compile(r"^[A-Za-z_][A-Za-z0-9_]*$")
 _SECRET_RE = re.compile(r"^\$secret(?:\.|$)", re.IGNORECASE)
 _JUNCTIONS = ("AND", "OR")
 _COLLISIONS = ("overwrite", "skip", "append", "sequence")
+_MATH_COLLISIONS = ("add", "subtract")
+_ASSIGNMENT_COLLISIONS = _COLLISIONS + _MATH_COLLISIONS
 _WHENS = ("true", "false", "always")
 _COMPARE_OPS = {"=", "<>", "<", "<=", ">", ">=", "CONTAINS", "STARTS WITH", "ENDS WITH"}
 _UNARY_OPS = {"EXISTS", "IS EMPTY"}
@@ -58,6 +66,50 @@ def _collision(raw: Any) -> str:
     if text not in _COLLISIONS:
         raise ValueError("Collision must be overwrite, skip, append, or sequence.")
     return text
+
+
+def _assignment_collision(raw: Any) -> str:
+    text = str(raw or "").strip().lower()
+    if text not in _ASSIGNMENT_COLLISIONS:
+        raise ValueError(
+            "Collision must be overwrite, skip, append, sequence, add, or subtract."
+        )
+    return text
+
+
+def _finite_number(value: Any, label: str) -> int | float:
+    """A finite int or float. Numeric text is accepted; booleans are not."""
+    if isinstance(value, bool) or value is None:
+        raise ValueError(f"{label} is not a number.")
+    if isinstance(value, int):
+        return value
+    if isinstance(value, float):
+        if not math.isfinite(value):
+            raise ValueError(f"{label} is not a number.")
+        return int(value) if value.is_integer() else value
+    if isinstance(value, str):
+        text = value.strip()
+        if not text:
+            raise ValueError(f"{label} is not a number.")
+        if re.fullmatch(r"[+-]?\d+", text):
+            return int(text)
+        try:
+            number = float(text)
+        except ValueError as exc:
+            raise ValueError(f"{label} is not a number.") from exc
+        if not math.isfinite(number):
+            raise ValueError(f"{label} is not a number.")
+        return int(number) if number.is_integer() else number
+    raise ValueError(f"{label} is not a number.")
+
+
+def apply_math(resolved: dict[str, Any], key: str, amount: Any, mode: str) -> None:
+    """Add or subtract ``amount`` on an existing numeric key."""
+    if key not in resolved:
+        raise ValueError(f"{key} has no value.")
+    current = _finite_number(resolved[key], key)
+    delta = _finite_number(amount, "Assignment value")
+    resolved[key] = current + delta if mode == "add" else current - delta
 
 
 def _operator(raw: Any) -> str:
@@ -242,6 +294,14 @@ def apply(step: dict[str, Any], resolved: dict[str, Any]) -> bool:
         if when != "always" and when != ("true" if result else "false"):
             continue
         key = _parameter_name(item.get("key"), "Assignment key")
-        item_mode = _collision(item.get("collision")) if item.get("collision") else mode
-        write_collision(resolved, key, _assignment_value(item), item_mode)
+        item_mode = (
+            _assignment_collision(item.get("collision")) if item.get("collision") else mode
+        )
+        value = _assignment_value(item)
+        if item_mode in _MATH_COLLISIONS:
+            if str(item.get("type") or "").strip().lower() != "number":
+                raise ValueError("Add and subtract need a number assignment.")
+            apply_math(resolved, key, value, item_mode)
+        else:
+            write_collision(resolved, key, value, item_mode)
     return result

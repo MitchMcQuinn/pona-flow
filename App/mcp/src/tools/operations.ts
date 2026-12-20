@@ -382,17 +382,19 @@ const intentSchema = {
               .union([z.string(), z.number(), z.boolean()])
               .describe("A literal. Not a $parameter."),
             collision: z
-              .enum(["overwrite", "skip", "append", "sequence"])
+              .enum(["overwrite", "skip", "append", "sequence", "add", "subtract"])
               .optional()
               .describe(
                 "How this row writes when the key already exists. Falls back to the " +
-                  "evaluation collision, then overwrite."
+                  "evaluation collision, then overwrite. add and subtract change a number " +
+                  "by the assignment value."
               ),
           })
         )
         .optional()
         .describe(
-          "Typed literals written when the evaluation matches when. always writes either way."
+          "Typed literals written when the evaluation matches when. always writes either way. " +
+            "collision add or subtract changes a numeric key by the value."
         ),
     })
     .optional()

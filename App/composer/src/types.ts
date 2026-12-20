@@ -92,6 +92,8 @@ export type OperationOperator =
   | "REGEX";
 /** What an operation write does when the key is already in the run. */
 export type OperationCollision = "overwrite" | "skip" | "append" | "sequence";
+/** Assignment writes, including numeric add and subtract. */
+export type OperationAssignmentCollision = OperationCollision | "add" | "subtract";
 /** When an assignment row writes, relative to the evaluation result. */
 export type OperationAssignmentWhen = "true" | "false" | "always";
 export type OperationAssignmentType = "boolean" | "string" | "number";
@@ -124,7 +126,7 @@ export interface OperationAssignment {
   key: string;
   value: OperationOperand;
   /** How this row writes when the key already exists. Falls back to the evaluation collision. */
-  collision?: OperationCollision;
+  collision?: OperationAssignmentCollision;
 }
 export type CodeLanguage = "python" | "javascript";
 /** How a wait STEP parks the run. */

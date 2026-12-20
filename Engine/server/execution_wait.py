@@ -135,6 +135,15 @@ def gate_input_fields(package: dict[str, Any], progress: dict[str, Any] | None) 
                     raw = statement.get(side)
                     if isinstance(raw, str) and _PARAM_EXACT.match(raw.strip()):
                         names.add(raw.strip()[1:])
+        for item in target.get("assignments") or []:
+            if not isinstance(item, dict):
+                continue
+            mode = str(item.get("collision") or "").strip().lower()
+            if mode not in ("add", "subtract"):
+                continue
+            key = str(item.get("key") or "").strip()
+            if key:
+                names.add(key)
     return names
 
 

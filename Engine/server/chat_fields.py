@@ -70,6 +70,7 @@ _STEP_OPS = (
 )
 _UNARY_OPS = frozenset({"EXISTS", "IS EMPTY"})
 _COLLISIONS = ("overwrite", "skip", "append", "sequence")
+_ASSIGNMENT_COLLISIONS = _COLLISIONS + ("add", "subtract")
 _JUNCTIONS = ("AND", "OR")
 _LOOP_TYPES = ("dag", "for", "for_while", "for_each")
 _LOOP_OPS = ("=", "<>", "<", "<=", ">", ">=", "CONTAINS", "STARTS WITH", "ENDS WITH")
@@ -672,6 +673,9 @@ def _check_assignment(row: Any, path: str, problems: list[str]) -> None:
         _fail(problems, f"{path}.value", "must be text for a string assignment.")
     elif kind == "number" and (isinstance(value, bool) or not isinstance(value, (int, float))):
         _fail(problems, f"{path}.value", "must be a finite number for a number assignment.")
+    mode = str(row.get("collision") or "").strip().lower()
+    if mode in ("add", "subtract") and kind != "number":
+        _fail(problems, f"{path}.collision", "add and subtract need a number assignment.")
 
 
 def _duration(requirement: str, *, minimum: float = 0, maximum: float = MAX_WAIT_SECONDS, integer: bool = False, invalid: Any = None) -> dict[str, Any]:
@@ -878,7 +882,7 @@ _assignment = _obj(
         "type": _enum(("boolean", "string", "number"), required=True),
         "key": _str("must be a parameter name.", required=True, pattern=_PARAM, invalid="1bad"),
         "value": {"type": "scalar", "requirement": "must be a literal, not a $parameter.", "required": True, "invalid": {"bad": True}},
-        "collision": _enum(_COLLISIONS),
+        "collision": _enum(_ASSIGNMENT_COLLISIONS),
     },
     check=_check_assignment,
 )
@@ -1450,7 +1454,7 @@ def _align_query(payload: dict[str, Any]) -> None:
                 continue
             _align_enum(assignment, "when", ("true", "false", "always"))
             _align_enum(assignment, "type", ("boolean", "string", "number"))
-            _align_enum(assignment, "collision", _COLLISIONS)
+            _align_enum(assignment, "collision", _ASSIGNMENT_COLLISIONS)
     for row in payload.get("where") or []:
         if isinstance(row, dict):
             _align_enum(row, "operator", _WHERE_OPS)

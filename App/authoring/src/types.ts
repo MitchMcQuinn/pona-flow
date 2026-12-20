@@ -19,6 +19,7 @@ export type {
   OperationJunction,
   OperationOperator,
   OperationCollision,
+  OperationAssignmentCollision,
   OperationAssignmentWhen,
   OperationAssignmentType,
   OperationOperand,

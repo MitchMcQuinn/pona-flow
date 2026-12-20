@@ -144,12 +144,36 @@ def _walk_statements(evaluation: Any):
                 yield statement
 
 
-def decision_inputs(evaluation: Any) -> list[dict[str, Any]]:
+_MATH_COLLISIONS = frozenset({"add", "subtract"})
+
+
+def math_assignment_names(assignments: Any) -> list[str]:
+    """Keys an add or subtract assignment reads before it writes."""
+    names: list[str] = []
+    seen: set[str] = set()
+    if not isinstance(assignments, list):
+        return names
+    for item in assignments:
+        if not isinstance(item, dict):
+            continue
+        mode = str(item.get("collision") or "").strip().lower()
+        if mode not in _MATH_COLLISIONS:
+            continue
+        name = str(item.get("key") or "").strip()
+        if not name or not _IDENT.match(name) or name in seen:
+            continue
+        seen.add(name)
+        names.append(name)
+    return names
+
+
+def decision_inputs(evaluation: Any, assignments: Any = None) -> list[dict[str, Any]]:
     """Required inputs a decision reads as bare ``$name`` operands.
 
     A ``$name.field`` read is not an input: the object is already in the run.
     An ordered comparison with a numeric literal is a number; ``=`` / ``<>``
     against a boolean is a boolean; anything else is text.
+    An add or subtract assignment also reads its key as a number.
     """
     specs: dict[str, dict[str, Any]] = {}
     order: list[str] = []
@@ -174,6 +198,18 @@ def decision_inputs(evaluation: Any) -> list[dict[str, Any]]:
                 order.append(name)
             elif current["value_type"] == "string" and inferred != "string":
                 current["value_type"] = inferred
+    for name in math_assignment_names(assignments):
+        current = specs.get(name)
+        if current is None:
+            specs[name] = {
+                "name": name,
+                "is_required": True,
+                "value_type": "number",
+                "description": DECISION_INPUT_DESCRIPTION,
+            }
+            order.append(name)
+        else:
+            current["value_type"] = "number"
     return [specs[name] for name in order]
 
 
@@ -194,6 +230,11 @@ def operand_roots(evaluation: Any) -> list[str]:
     return ordered
 
 
+def assignment_roots(assignments: Any) -> list[str]:
+    """Keys an add or subtract assignment reads."""
+    return math_assignment_names(assignments)
+
+
 def attach_decision_inputs(
     steps: list[dict[str, Any]],
     alias_by_step: dict[str, list[str]] | None = None,
@@ -202,7 +243,8 @@ def attach_decision_inputs(
 
     An author-saved parameter is left as they wrote it, description and type
     included. A name this step itself publishes (its result, an assignment, a
-    RETURN alias) is not asked of the caller.
+    RETURN alias) is not asked of the caller, unless an add or subtract
+    assignment still needs the current value.
     """
     produced: set[str] = set()
     aliases = alias_by_step or {}
@@ -224,9 +266,14 @@ def attach_decision_inputs(
             for param in params
             if isinstance(param, dict)
         }
-        for spec in decision_inputs(step.get("evaluation")):
+        math_reads = set(math_assignment_names(step.get("assignments")))
+        for spec in decision_inputs(step.get("evaluation"), step.get("assignments")):
             name = spec["name"]
-            if name in existing or name in produced or name in own:
+            if name in existing or name in produced:
+                continue
+            # An overwrite assignment publishes the key, so the caller is not
+            # asked for it. Add and subtract still need the current value.
+            if name in own and name not in math_reads:
                 continue
             params.append(dict(spec))
             existing.add(name)
@@ -249,6 +296,7 @@ def accepted_input_names(
             if name:
                 names.add(name)
         names.update(operand_roots(step.get("evaluation")))
+        names.update(assignment_roots(step.get("assignments")))
         for transition in step.get("next") or []:
             if not isinstance(transition, dict):
                 continue
@@ -281,7 +329,7 @@ def _declarations(steps: list[dict[str, Any]] | None) -> dict[str, dict[str, Any
             name = str(param.get("name") or "").strip()
             if name and name not in out:
                 out[name] = param
-        for spec in decision_inputs(step.get("evaluation")):
+        for spec in decision_inputs(step.get("evaluation"), step.get("assignments")):
             if spec["name"] not in out:
                 out[spec["name"]] = spec
     return out

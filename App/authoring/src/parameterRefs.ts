@@ -2,6 +2,7 @@ import { vectorKParameterName, vectorTextParameterName } from "@pona-flow/compos
 import { newSchematicProperties } from "./defaults.js";
 import { PARAMETER_NAME_RE, STEP_BODY_PARAM_REF_RE } from "./stepBodyParams.js";
 import type {
+  OperationAssignment,
   OperationEvaluation,
   Parameter,
   PropertyBinding,
@@ -46,7 +47,10 @@ function inferredDecisionType(operator: string, other: unknown): ValueType {
   return "string";
 }
 
-function decisionInputTypes(evaluation: OperationEvaluation | null | undefined): Map<string, ValueType> {
+function decisionInputTypes(
+  evaluation: OperationEvaluation | null | undefined,
+  assignments?: OperationAssignment[] | null
+): Map<string, ValueType> {
   const types = new Map<string, ValueType>();
   for (const group of evaluation?.groups ?? []) {
     for (const statement of group.statements ?? []) {
@@ -63,11 +67,21 @@ function decisionInputTypes(evaluation: OperationEvaluation | null | undefined):
       }
     }
   }
+  for (const item of assignments ?? []) {
+    const mode = String(item.collision ?? "").trim().toLowerCase();
+    if (mode !== "add" && mode !== "subtract") continue;
+    const name = String(item.key ?? "").trim();
+    if (!PARAMETER_NAME_RE.test(name)) continue;
+    types.set(name, "number");
+  }
   return types;
 }
 
-function decisionInputNames(evaluation: OperationEvaluation | null | undefined): string[] {
-  return Array.from(decisionInputTypes(evaluation).keys());
+function decisionInputNames(
+  evaluation: OperationEvaluation | null | undefined,
+  assignments?: OperationAssignment[] | null
+): string[] {
+  return Array.from(decisionInputTypes(evaluation, assignments).keys());
 }
 
 /** Returns parameter name when raw is exactly "$name", else null. */
@@ -127,7 +141,10 @@ export function collectReferencedParameterNames(query: QueryObject): string[] {
             } else if (el.node.sequencial_properties?.step_type === "operation") {
               // A bare $name no earlier step sets is an input of this step.
               // $name.field still reads an object already in the run.
-              for (const name of decisionInputNames(el.node.sequencial_properties.operation_evaluation)) {
+              for (const name of decisionInputNames(
+                el.node.sequencial_properties.operation_evaluation,
+                el.node.sequencial_properties.operation_assignments
+              )) {
                 refs.add(name);
               }
             } else {
@@ -397,7 +414,10 @@ export function collectParameterOriginMeta(query: QueryObject): Map<string, Para
     for (const pattern of clause.patterns ?? []) {
       for (const el of pattern.path ?? []) {
         if (el.kind !== "node" || el.node.sequencial_properties?.step_type !== "operation") continue;
-        const inferred = decisionInputTypes(el.node.sequencial_properties.operation_evaluation);
+        const inferred = decisionInputTypes(
+          el.node.sequencial_properties.operation_evaluation,
+          el.node.sequencial_properties.operation_assignments
+        );
         inferred.forEach((valueType, name) => {
           if (out.has(name)) return;
           const existing = (query.parameters ?? []).find(
@@ -460,7 +480,10 @@ export function syncParametersFromReferences(query: QueryObject): QueryObject {
     for (const pattern of clause.patterns ?? []) {
       for (const el of pattern.path ?? []) {
         if (el.kind !== "node" || el.node.sequencial_properties?.step_type !== "operation") continue;
-        for (const name of decisionInputNames(el.node.sequencial_properties.operation_evaluation)) {
+        for (const name of decisionInputNames(
+          el.node.sequencial_properties.operation_evaluation,
+          el.node.sequencial_properties.operation_assignments
+        )) {
           decisionNames.add(name);
         }
       }

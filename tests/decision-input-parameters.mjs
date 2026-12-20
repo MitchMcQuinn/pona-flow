@@ -9,7 +9,7 @@ import assert from "node:assert/strict";
 
 import { syncParametersFromReferences } from "../App/authoring/src/parameterRefs.ts";
 
-function operationQuery(evaluation, parameters = []) {
+function operationQuery(evaluation, parameters = [], assignments = []) {
   return {
     id: "query-decide",
     name: "decide",
@@ -31,7 +31,8 @@ function operationQuery(evaluation, parameters = []) {
                   properties: [],
                   sequencial_properties: {
                     step_type: "operation",
-                    operation_evaluation: evaluation
+                    operation_evaluation: evaluation,
+                    operation_assignments: assignments
                   }
                 }
               }
@@ -104,6 +105,18 @@ function decide(statements) {
   assert.equal(synced.parameters.length, 1);
   assert.equal(synced.parameters[0].description, "How much the caller meant");
   assert.equal(synced.parameters[0].schematic_properties.value_type, "string");
+}
+
+{
+  const synced = syncParametersFromReferences(
+    operationQuery(decide([{ x: 1, operator: "=", y: 1 }]), [], [
+      { when: "always", type: "number", key: "hp", value: 25, collision: "subtract" }
+    ])
+  );
+  assert.equal(synced.parameters.length, 1);
+  assert.equal(synced.parameters[0].name, "hp");
+  assert.equal(synced.parameters[0].schematic_properties.value_type, "number");
+  assert.equal(synced.parameters[0].is_required, true);
 }
 
 console.log("All decision-input parameter checks passed.");
