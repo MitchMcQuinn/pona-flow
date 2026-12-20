@@ -893,7 +893,7 @@ def _passing_targets(step: dict[str, Any], resolved: dict[str, Any]) -> list[str
         target = str(transition.get("id") or "").strip()
         if not target:
             continue
-        condition_parameter = str(transition.get("condition_parameter") or "").strip()
+        condition_parameter = str(transition.get("condition_parameter") or "").strip().lstrip("$").strip()
         if not condition_parameter:
             targets.append(target)
             continue

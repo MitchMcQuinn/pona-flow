@@ -41,6 +41,7 @@ import {
   type ExistingSchemaRelationshipType
 } from "../../fields/SchemaRelAttributiveLabelField";
 import { StepRelConditionField } from "../../fields/StepRelConditionField";
+import { sourceOperationEvaluationName } from "../../fields/stepRelCondition";
 import { VectorizedField } from "../../fields/VectorizedField";
 import {
   collectDeclaredAliases,
@@ -77,7 +78,7 @@ function CreateRelAliasField({
 // ---- STEP create: attributive picker, alias, auto id, condition (user query) ----
 export function StepCreateRelCard(props: RelCardProps) {
   const { relationship, graphMode } = props;
-  const { state, patch, clearRelCardChecks, chooseExistingRelAlias } = useRelCard(props);
+  const { state, patch, clearRelCardChecks, chooseExistingRelAlias, precedingStep } = useRelCard(props);
   const relLabelAtFocusRef = useRef(relationship.attributive_label ?? "");
 
   const isReference = isAliasReference(relationship);
@@ -157,7 +158,12 @@ export function StepCreateRelCard(props: RelCardProps) {
       ) : null}
 
       {!isReference ? (
-        <StepRelConditionField relationship={relationship} readOnly={isExisting} onPatch={patch} />
+        <StepRelConditionField
+          relationship={relationship}
+          readOnly={isExisting}
+          onPatch={patch}
+          sourceEvaluationName={sourceOperationEvaluationName(precedingStep)}
+        />
       ) : null}
     </div>
   );

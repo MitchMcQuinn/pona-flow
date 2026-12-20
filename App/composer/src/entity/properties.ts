@@ -1,6 +1,7 @@
 /** Node/relationship property lists for Cypher patterns. */
 
 import { GRAPH_PAYLOAD_LABELS } from "../constants.js";
+import { normalizeConditionParameter } from "../condition.js";
 import { exactParameterName } from "../literals.js";
 import { instanceCreateIdParamName, nodeIdLiteral } from "./ids.js";
 import type { GraphNodeLabel, NodePattern, PropertyBinding, RelationshipPattern } from "../types.js";
@@ -106,7 +107,13 @@ export function relationshipPropertiesForCypher(
   if (rel && rel.condition_type && rel.condition_type !== "null" && rel.condition) {
     const hasCondition = props.some((p) => p && p.key === "condition");
     if (!hasCondition) {
-      props.push({ key: "condition", value: String(rel.condition) });
+      props.push({
+        key: "condition",
+        value:
+          rel.condition_type === "parameter"
+            ? normalizeConditionParameter(rel.condition)
+            : String(rel.condition)
+      });
     }
   }
   return props;

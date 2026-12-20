@@ -49,6 +49,7 @@ import { InstanceRelAttributiveField } from "../../fields/InstanceRelAttributive
 import { MatchRelAttributiveLabelField } from "../../fields/MatchRelAttributiveLabelField";
 import { MatchStepRelAttributiveLabelField } from "../../fields/MatchStepRelAttributiveLabelField";
 import { StepRelConditionField } from "../../fields/StepRelConditionField";
+import { sourceOperationEvaluationName } from "../../fields/stepRelCondition";
 import { VectorizedField } from "../../fields/VectorizedField";
 import {
   clearDownstreamChecks,
@@ -72,6 +73,7 @@ export function ConfigUpdateRelCard(props: RelCardProps) {
     patch,
     clearRelCardChecks,
     precedingNodeLabel,
+    precedingStep,
     followingNodeLabel
   } = useRelCard(props);
 
@@ -201,7 +203,12 @@ export function ConfigUpdateRelCard(props: RelCardProps) {
       )}
 
       {hasAttributiveLabel && label === "STEP" ? (
-        <StepRelConditionField relationship={relationship} readOnly={false} onPatch={patch} />
+        <StepRelConditionField
+          relationship={relationship}
+          readOnly={false}
+          onPatch={patch}
+          sourceEvaluationName={sourceOperationEvaluationName(precedingStep)}
+        />
       ) : null}
 
       {hasAttributiveLabel && label === "SCHEMA" ? (

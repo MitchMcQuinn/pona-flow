@@ -1,10 +1,28 @@
 import type { RelationshipPattern } from "../../../state/builder/types";
+import { FieldLabel } from "../FieldTip";
+import {
+  branchChoiceOf,
+  normalizeConditionParameter,
+  patchForBranchChoice,
+  patchForConditionInput,
+  storedConditionParameter,
+  usesOperationBranchPicker,
+  type BranchChoice
+} from "./stepRelCondition";
 
 interface StepRelConditionFieldProps {
   relationship: RelationshipPattern;
   readOnly: boolean;
   onPatch: (patch: Partial<RelationshipPattern>) => void;
+  /** Evaluation name of the source STEP when that step is an operation. */
+  sourceEvaluationName?: string;
 }
+
+const BRANCH_OPTIONS: Array<{ value: BranchChoice; label: string }> = [
+  { value: "always", label: "always" },
+  { value: "true", label: "true" },
+  { value: "false", label: "false" }
+];
 
 // STEP relationship guard: a parameter name resolved from an earlier step's response.
 // The transition runs only when that parameter coerces to the expected boolean
@@ -14,64 +32,93 @@ interface StepRelConditionFieldProps {
 export function StepRelConditionField({
   relationship,
   readOnly,
-  onPatch
+  onPatch,
+  sourceEvaluationName
 }: StepRelConditionFieldProps) {
-  const isParameter = relationship.condition_type === "parameter";
-  const value = isParameter ? relationship.condition ?? "" : "";
-  const expected = relationship.condition_expected ?? true;
+  const evaluationName = normalizeConditionParameter(sourceEvaluationName ?? "");
+  const stored = storedConditionParameter(relationship);
+  const operationPicker = usesOperationBranchPicker(relationship, evaluationName);
+  const parameter = stored || (operationPicker ? evaluationName : "");
+  const choice = branchChoiceOf(relationship);
+  const typedValue =
+    relationship.condition_type === "parameter" ? relationship.condition ?? "" : "";
 
   if (readOnly) {
     return (
       <>
         <div className="builderField">
           <label>condition (parameter)</label>
-          <input readOnly value={value} />
+          <input readOnly value={parameter ? `$${parameter}` : ""} />
         </div>
-        {isParameter ? (
-          <div className="builderField">
-            <label>expected result</label>
-            <input readOnly value={expected ? "true" : "false"} />
-          </div>
-        ) : null}
+        <div className="builderField">
+          <label>expected result</label>
+          <input readOnly value={choice} />
+        </div>
       </>
+    );
+  }
+
+  if (operationPicker) {
+    return (
+      <div className="builderField">
+        <FieldLabel tip="branch on this operation's evaluation. always follows either result.">
+          when {evaluationName} is
+        </FieldLabel>
+        <select
+          data-testid="builder-link-branch"
+          aria-label={`when ${evaluationName} is`}
+          value={choice}
+          onChange={(e) =>
+            onPatch(
+              patchForBranchChoice(e.target.value as BranchChoice, evaluationName)
+            )
+          }
+        >
+          {BRANCH_OPTIONS.map((option) => (
+            <option key={option.value} value={option.value}>
+              {option.label}
+            </option>
+          ))}
+        </select>
+      </div>
     );
   }
 
   return (
     <>
       <div className="builderField">
-        <label>condition (parameter)</label>
+        <FieldLabel tip="accepts $paramName or the bare name from an earlier step's response.">
+          condition (parameter)
+        </FieldLabel>
         <input
           className="builderMono"
+          data-testid="builder-link-condition"
           placeholder="$paramName from an earlier step's response"
-          value={value}
-          onChange={(e) => {
-            const name = e.target.value.trim();
-            onPatch(
-              name
-                ? {
-                    condition_type: "parameter",
-                    condition: name,
-                    // Preserve an existing choice; default the true branch otherwise.
-                    condition_expected: relationship.condition_expected ?? true
-                  }
-                : { condition_type: "null", condition: "", condition_expected: undefined }
-            );
-          }}
+          value={typedValue}
+          onChange={(e) =>
+            onPatch(patchForConditionInput(e.target.value, relationship.condition_expected))
+          }
         />
       </div>
-      {isParameter ? (
-        <div className="builderField">
-          <label>expected result</label>
-          <select
-            value={expected ? "true" : "false"}
-            onChange={(e) => onPatch({ condition_expected: e.target.value === "true" })}
-          >
-            <option value="true">true</option>
-            <option value="false">false</option>
-          </select>
-        </div>
-      ) : null}
+      <div className="builderField">
+        <label>expected result</label>
+        <select
+          data-testid="builder-link-branch"
+          aria-label="expected result"
+          value={choice}
+          onChange={(e) =>
+            onPatch(
+              patchForBranchChoice(e.target.value as BranchChoice, typedValue || stored)
+            )
+          }
+        >
+          {BRANCH_OPTIONS.map((option) => (
+            <option key={option.value} value={option.value}>
+              {option.label}
+            </option>
+          ))}
+        </select>
+      </div>
     </>
   );
 }
