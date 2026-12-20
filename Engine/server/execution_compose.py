@@ -3,7 +3,7 @@ EXECUTION package composer.
 
 Walks a sequence's STEP chain (including nested operations/sequences and the
 sequences referenced by relationship conditions) and produces a JSON package
-matching ``Docs/EXECUTION-package.schema.json``. The package is persisted in the
+matching ``Docs/Example JSON schema/EXECUTION-package.schema.json``. The package is persisted in the
 catalog ``state`` table for the executor (``execution_run``) to run.
 
 Data sources

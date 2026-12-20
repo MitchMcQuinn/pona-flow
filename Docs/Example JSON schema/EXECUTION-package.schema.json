@@ -50,6 +50,10 @@
             "type": "integer",
             "minimum": 0,
             "description": "checkbox: maximum number of choices that may be selected."
+          },
+          "auto_generate": {
+            "type": "boolean",
+            "description": "When true, the executor mints a fresh UID for this parameter instead of asking the caller."
           }
         }
       },
@@ -110,8 +114,48 @@
           },
           "kind": {
             "type": "string",
-            "enum": ["wait", "join"],
-            "description": "\"wait\" parks the run for a duration, until a timestamp, or until an Event fires. \"join\" continues only after every taken inbound arm has finished. Omitted for query/endpoint steps."
+            "enum": ["wait", "join", "operation", "chance", "code"],
+            "description": "\"wait\" parks the run for a duration, until a timestamp, or until an Event fires. \"join\" continues only after every taken inbound arm has finished. \"operation\" evaluates a boolean and writes run parameters. \"chance\" rolls dice or draws a percent. \"code\" is a leftover archived code step. Omitted for query/endpoint steps."
+          },
+          "label": {
+            "type": "string",
+            "description": "The step's attributive_label, for display."
+          },
+          "resource_id": {
+            "type": "string",
+            "description": "Leftover code STEP: catalog resource UID. Only present when kind is \"code\"."
+          },
+          "evaluation": {
+            "$ref": "#/$defs/operationEvaluation",
+            "description": "Operation STEP: the boolean the step writes. Only present when kind is \"operation\"."
+          },
+          "assignments": {
+            "type": "array",
+            "description": "Operation STEP: writes applied after the evaluation. Only present when kind is \"operation\".",
+            "items": { "$ref": "#/$defs/operationAssignment" }
+          },
+          "mode": {
+            "type": "string",
+            "enum": ["dice", "percent"],
+            "description": "Chance STEP: dice writes a total; percent writes true or false. Only present when kind is \"chance\"."
+          },
+          "name": {
+            "type": "string",
+            "description": "Chance STEP: parameter name the result is written under."
+          },
+          "collision": {
+            "type": "string",
+            "enum": ["overwrite", "skip", "append", "sequence"],
+            "description": "Chance STEP: how the result writes when the name is already in the run."
+          },
+          "count": {
+            "description": "Chance STEP dice mode: number of dice, or a $parameter name."
+          },
+          "sides": {
+            "description": "Chance STEP dice mode: faces on each die, or a $parameter name."
+          },
+          "percent": {
+            "description": "Chance STEP percent mode: hit chance from 0 to 100, or a $parameter name."
           },
           "wait_mode": {
             "type": "string",
@@ -178,8 +222,7 @@
         "properties": {
           "step_id": {
             "type": "string",
-            "minLength": 1,
-            "description": "The step that publishes these names."
+            "description": "The step that publishes these names. Empty when the names come from a loop collect."
           },
           "label": {
             "type": "string",
@@ -206,7 +249,7 @@
           "operator": {
             "type": "string",
             "enum": ["=", "<>", "<", "<=", ">", ">=", "CONTAINS", "STARTS WITH", "ENDS WITH"],
-            "description": "Comparison to apply. Mirrors QUERY-package.schema.json returnItem.comparison_operator so a loop test offers the same vocabulary as a boolean RETURN projection."
+            "description": "Comparison to apply. Mirrors Docs/Example JSON schema/QUERY-package.schema.json returnItem.comparison_operator so a loop test offers the same vocabulary as a boolean RETURN projection."
           },
           "value": {
             "type": "string",
@@ -263,6 +306,10 @@
             "type": "string",
             "description": "for_each: the step that projects source, resolved at compose time. Named explicitly because an empty result set has no row to recognize the alias in — without it the executor could not tell \"the source returned nothing\" (skip the body) from \"this step is not the source\"."
           },
+          "condition_source": {
+            "type": "string",
+            "description": "for_while: the step in the loop body that publishes the condition parameter, when that name is not known before the first pass."
+          },
           "delay_seconds": {
             "type": "integer",
             "minimum": 0,
@@ -295,6 +342,70 @@
             }
           }
         }
+      },
+      "operationOperand": {
+        "description": "A statement or assignment side: a literal, or a $name / $name.field reference into the run.",
+        "type": ["string", "number", "boolean"]
+      },
+      "operationStatement": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["x", "operator"],
+        "properties": {
+          "x": { "$ref": "#/$defs/operationOperand" },
+          "operator": {
+            "type": "string",
+            "enum": ["=", "<>", "<", "<=", ">", ">=", "CONTAINS", "STARTS WITH", "ENDS WITH", "EXISTS", "IS EMPTY", "REGEX"]
+          },
+          "y": { "$ref": "#/$defs/operationOperand" }
+        }
+      },
+      "operationGroup": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["statement_junction", "statements"],
+        "properties": {
+          "statement_junction": { "type": "string", "enum": ["AND", "OR"] },
+          "statements": {
+            "type": "array",
+            "items": { "$ref": "#/$defs/operationStatement" }
+          }
+        }
+      },
+      "operationEvaluation": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["name", "collision", "group_junction", "groups"],
+        "properties": {
+          "name": {
+            "type": "string",
+            "description": "Parameter name the boolean result is written under."
+          },
+          "collision": {
+            "type": "string",
+            "enum": ["overwrite", "skip", "append", "sequence"]
+          },
+          "group_junction": { "type": "string", "enum": ["AND", "OR"] },
+          "groups": {
+            "type": "array",
+            "items": { "$ref": "#/$defs/operationGroup" }
+          }
+        }
+      },
+      "operationAssignment": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["when", "type", "key", "value"],
+        "properties": {
+          "when": { "type": "string", "enum": ["true", "false", "always"] },
+          "type": { "type": "string", "enum": ["boolean", "string", "number"] },
+          "key": { "type": "string", "minLength": 1 },
+          "value": { "$ref": "#/$defs/operationOperand" },
+          "collision": {
+            "type": "string",
+            "enum": ["overwrite", "skip", "append", "sequence", "add", "subtract"]
+          }
+        }
       }
     },
     "properties": {
@@ -319,6 +430,18 @@
         "description": "Sequence-level bindings for STEP parameters, keyed by parameter name. Seeded into run state before caller params; names present here are omitted from caller-facing input schemas and do not pause for HITL.",
         "additionalProperties": true
       },
-      "loop": { "$ref": "#/$defs/loop" }
+      "loop": { "$ref": "#/$defs/loop" },
+      "space_id": {
+        "type": "string",
+        "description": "Space that owns this run. Written when the package is stored."
+      },
+      "owner_id": {
+        "type": "string",
+        "description": "User who composed this package. Written when a signed-in caller stores it."
+      },
+      "sequence_query_id": {
+        "type": "string",
+        "description": "Catalog id of the sequence this package was composed from."
+      }
     }
   }

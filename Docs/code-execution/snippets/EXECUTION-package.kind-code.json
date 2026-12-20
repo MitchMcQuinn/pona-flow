@@ -1,5 +1,5 @@
 {
-  "_comment": "Archived from Docs/EXECUTION-package.schema.json step properties",
+  "_comment": "Archived from Docs/Example JSON schema/EXECUTION-package.schema.json step properties",
   "kind": {
     "type": "string",
     "enum": ["code"],

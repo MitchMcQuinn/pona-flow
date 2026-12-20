@@ -54,7 +54,7 @@ and git history:
 5. Restore template resource collect/upsert (`snippets/templates_*.py`).
 6. Restore `persistCodeResources`, builder Code execution UI, MCP `code_step`,
    connector resource client, and the `$param` scan of `sequencial_properties.code`.
-7. Re-add `kind: "code"` / `resource_id` to `Docs/EXECUTION-package.schema.json`
+7. Re-add `kind: "code"` / `resource_id` to `Docs/Example JSON schema/EXECUTION-package.schema.json`
    (`snippets/EXECUTION-package.kind-code.json`).
 8. Point docs (`README.md` STEP kinds, `Docs/FIRST-TIME-SETUP.md`) back at the
    runner. Existing graph STEPs with `kind: "code"` and leftover catalog

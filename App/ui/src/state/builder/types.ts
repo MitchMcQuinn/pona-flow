@@ -1,4 +1,4 @@
-// Typed builder model derived from Docs/QUERY-package.schema.json.
+// Typed builder model derived from Docs/Example JSON schema/QUERY-package.schema.json.
 // The query model and the authoring-level types it needs live in @pona-flow/authoring
 // (shared with the MCP server); React-only view state remains here.
 

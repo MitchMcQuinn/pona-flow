@@ -22,7 +22,7 @@ existing gateway — does not work, for three independent reasons:
 
 - **Sequence steps run Cypher only.** `_execute_query_step` in
   [Engine/server/execution_run.py](../Engine/server/execution_run.py) reads
-  `referenced.get("cypher")` and never a `sqlite` array; `EXECUTION-package.schema.json` has
+  `referenced.get("cypher")` and never a `sqlite` array; `Docs/Example JSON schema/EXECUTION-package.schema.json` has
   no `sqlite` field at all. STEP and SCHEMA definitions live in the per-space SQLite
   `entities.payload`, so a meta-operation running as a step would write nothing.
 - **A run cannot write the catalog, deliberately.** `_is_queries_catalog_upsert_sql` in
