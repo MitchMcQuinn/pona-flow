@@ -428,6 +428,9 @@ def _build_step(
         "parameters": parameters,
         "next": transitions,
     }
+    label = str(entity.get("attributive_label") or "").strip()
+    if label:
+        step["label"] = label
     if kind == "code":
         # Leftover code-execution STEP (feature archived). Keep kind so the
         # executor can refuse it instead of treating it as an empty HTTP call.

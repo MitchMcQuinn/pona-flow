@@ -305,7 +305,9 @@ export interface AppState {
     reason?: string | null;
     wake_at?: string | null;
     event_id?: string | null;
+    event_name?: string | null;
     step_id?: string | null;
+    step_name?: string | null;
   }>;
   view: {
     rightPanelMode: RightPanelMode;

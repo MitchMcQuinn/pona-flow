@@ -8,6 +8,7 @@ import { SpaceConfigPanel } from "./space/SpaceConfigPanel";
 import { SequenceWebhookSection } from "./sequence/SequenceWebhookSection";
 import { TypedValueInput } from "./builder/fields/TypedValueInput";
 import { parseCheckboxSelection } from "@pona-flow/authoring";
+import type { SignOffOutcome } from "../state/signOff";
 import "./builder/builder.css";
 
 interface ConfigPanelProps {
@@ -48,6 +49,11 @@ interface ConfigPanelProps {
   /** Composed EXECUTION package for the selected sequence (webhook curl + input list). */
   executionPackage?: ExecutionPackage | null;
   composeError?: string | null;
+  parkedWaitLabel?: string | null;
+  signOffOpen?: boolean;
+  signOffBusy?: boolean;
+  signOffOutcome?: SignOffOutcome | null;
+  onSignOff?: (decision: "approved" | "rejected", comment: string) => void;
 }
 
 function paramHasValue(parameter: ParameterSchema, value: unknown): boolean {
@@ -289,9 +295,15 @@ export function ConfigPanel({
   onSaveTimezone,
   onLogout,
   executionPackage = null,
-  composeError = null
+  composeError = null,
+  parkedWaitLabel = null,
+  signOffOpen = false,
+  signOffBusy = false,
+  signOffOutcome = null,
+  onSignOff
 }: ConfigPanelProps) {
   const { rightPanelMode } = state.view;
+  const [signOffComment, setSignOffComment] = useState("");
 
   useEffect(() => {
     if (rightPanelMode !== "params") return;
@@ -379,6 +391,74 @@ export function ConfigPanel({
             <p className="errorText sequenceComposeError" id="sequence-compose-error" role="alert">
               {composeError}
             </p>
+          ) : null}
+          {parkedWaitLabel ? (
+            <div className="signOffGate" data-testid="signoff-waiting">
+              <h2>sign-off</h2>
+              <p className="signOffWaiting" data-testid="signoff-waiting-label">
+                {parkedWaitLabel}
+              </p>
+              {signOffOpen && onSignOff ? (
+                <>
+                  <div className="field">
+                    <label htmlFor="signoff-comment">comment</label>
+                    <input
+                      id="signoff-comment"
+                      className="signOffComment"
+                      data-testid="signoff-comment"
+                      placeholder="optional note"
+                      value={signOffComment}
+                      disabled={signOffBusy}
+                      onChange={(event) => setSignOffComment(event.target.value)}
+                    />
+                  </div>
+                  <div className="buttonRow">
+                    <button
+                      type="button"
+                      className="btnPrimary"
+                      data-testid="signoff-approve"
+                      disabled={signOffBusy}
+                      onClick={() => onSignOff("approved", signOffComment)}
+                    >
+                      approve
+                    </button>
+                    <button
+                      type="button"
+                      data-testid="signoff-reject"
+                      disabled={signOffBusy}
+                      onClick={() => onSignOff("rejected", signOffComment)}
+                    >
+                      reject
+                    </button>
+                  </div>
+                </>
+              ) : null}
+            </div>
+          ) : null}
+          {signOffOutcome ? (
+            <div className="signOffOutcome" data-testid="signoff-outcome">
+              <h2>outcome</h2>
+              <p data-testid="signoff-outcome-decision">decision: {signOffOutcome.decision}</p>
+              <p data-testid="signoff-outcome-branch">branch: {signOffOutcome.branch}</p>
+              <table className="responseParamsTable">
+                <tbody>
+                  {Object.entries(signOffOutcome.resolved).map(([name, value]) => (
+                    <tr key={name}>
+                      <th>{name}</th>
+                      <td>
+                        <code className="responseParamValue">
+                          {value === null || value === undefined
+                            ? ""
+                            : typeof value === "object"
+                              ? JSON.stringify(value)
+                              : String(value)}
+                        </code>
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
           ) : null}
           <h1>parameters</h1>
           {inputParams.length === 0 && !composeError ? (

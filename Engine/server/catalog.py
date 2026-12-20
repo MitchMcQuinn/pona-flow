@@ -919,6 +919,23 @@ def list_in_flight_states(space_id: str) -> list[dict[str, Any]]:
             continue
         progress = row.get("progress") if isinstance(row.get("progress"), dict) else {}
         wait = progress.get("wait") if isinstance((progress or {}).get("wait"), dict) else {}
+        step_id = (
+            (progress or {}).get("queue", [None])[0]
+            if isinstance((progress or {}).get("queue"), list) and progress.get("queue")
+            else None
+        )
+        event_id = wait.get("event_id")
+        event_name = None
+        if event_id:
+            event = get_event(str(event_id))
+            if event:
+                event_name = str(event.get("name") or "").strip() or None
+        step_name = None
+        if step_id:
+            for step in package.get("steps") or []:
+                if isinstance(step, dict) and str(step.get("id") or "") == str(step_id):
+                    step_name = str(step.get("label") or step.get("name") or "").strip() or None
+                    break
         out.append(
             {
                 "state_id": row["id"],
@@ -926,10 +943,10 @@ def list_in_flight_states(space_id: str) -> list[dict[str, Any]]:
                 "status": row["status"],
                 "reason": str(wait.get("kind") or "") or None,
                 "wake_at": wait.get("until"),
-                "event_id": wait.get("event_id"),
-                "step_id": (progress or {}).get("queue", [None])[0]
-                if isinstance((progress or {}).get("queue"), list) and progress.get("queue")
-                else None,
+                "event_id": event_id,
+                "event_name": event_name,
+                "step_id": step_id,
+                "step_name": step_name,
             }
         )
     return out

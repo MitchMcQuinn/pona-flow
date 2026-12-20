@@ -865,7 +865,9 @@ export type ExecutionRunResult =
       reason?: string;
       wake_at?: string;
       event_id?: string;
+      event_name?: string;
       step_id?: string;
+      step_name?: string;
     }
   | {
       status: "cancelled";
@@ -894,7 +896,9 @@ export interface InFlightRun {
   reason?: string | null;
   wake_at?: string | null;
   event_id?: string | null;
+  event_name?: string | null;
   step_id?: string | null;
+  step_name?: string | null;
 }
 
 /**
@@ -939,6 +943,31 @@ export async function fetchSequenceStatus(stateId: string): Promise<ExecutionRun
     return { status: "error", message: data.error || "Failed to load sequence status" };
   }
   return (await response.json()) as ExecutionRunResult;
+}
+
+export async function signOffSequence(
+  spaceId: string,
+  args: { stateId: string; decision: "approved" | "rejected"; comment?: string }
+): Promise<ExecutionRunResult & { decision?: string; resolved?: Record<string, unknown> }> {
+  const response = await fetch("/api/sequence/sign-off", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({
+      space_id: spaceId,
+      state_id: args.stateId,
+      decision: args.decision,
+      comment: args.comment || ""
+    })
+  });
+  const data = (await response.json().catch(() => ({}))) as ExecutionRunResult & {
+    error?: string;
+    decision?: string;
+    resolved?: Record<string, unknown>;
+  };
+  if (!response.ok) {
+    return { status: "error", message: data.error || "Sign-off failed" };
+  }
+  return data;
 }
 
 export async function stopSequenceExecution(

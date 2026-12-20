@@ -2004,6 +2004,25 @@ td {
 
 /* ----- Sequence parameters panel: response parameters (lower half) ----- */
 
+.signOffGate,
+.signOffOutcome {
+  margin: 0 0 18px;
+  padding-bottom: 16px;
+}
+
+.signOffGate h2,
+.signOffOutcome h2 {
+  margin: 0 0 6px;
+}
+
+.signOffWaiting {
+  margin: 0 0 10px;
+}
+
+.signOffComment {
+  width: 100%;
+}
+
 .sequenceParamsMeta {
   display: flex;
   flex-direction: column;
