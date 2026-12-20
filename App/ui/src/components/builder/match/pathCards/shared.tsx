@@ -126,6 +126,7 @@ export function useRelCard(props: RelCardProps) {
     precedingNode && precedingNode.kind === "node"
       ? precedingNode.node.attributive_label ?? ""
       : "";
+  const precedingStep = precedingNode && precedingNode.kind === "node" ? precedingNode.node : undefined;
 
   // The following node (this relationship's target) disambiguates sibling edges
   // that share a relationship attributive_label in the STEP edge picker.
@@ -147,6 +148,7 @@ export function useRelCard(props: RelCardProps) {
     patch,
     clearRelCardChecks,
     precedingNodeLabel,
+    precedingStep,
     followingNodeLabel,
     chooseExistingRelAlias
   };

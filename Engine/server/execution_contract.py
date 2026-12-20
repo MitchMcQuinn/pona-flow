@@ -252,7 +252,7 @@ def accepted_input_names(
         for transition in step.get("next") or []:
             if not isinstance(transition, dict):
                 continue
-            gate = str(transition.get("condition_parameter") or "").strip()
+            gate = str(transition.get("condition_parameter") or "").strip().lstrip("$").strip()
             if gate:
                 names.add(gate)
         if str(step.get("kind") or "").strip() == "wait":

@@ -1,6 +1,7 @@
 /** SCHEMA schemata payload builders from property bindings. */
 
 import { DEFAULT_SCHEMA_KEY_PROPERTY_NAME } from "../constants.js";
+import { normalizeConditionParameter } from "../condition.js";
 import type { Parameter, PropertyBinding, QueryObject, RelationshipPattern } from "../types.js";
 
 /** Trim/dedupe configured radio/checkbox options, dropping empties. */
@@ -159,7 +160,12 @@ export function stepRelPayload(rel: RelationshipPattern | null | undefined): str
   // can be edited and executed without touching Neo4j (see Engine execution.py).
   if (rel.condition_type && rel.condition_type !== "null") {
     payload.condition_type = String(rel.condition_type);
-    if (rel.condition) payload.condition = String(rel.condition);
+    if (rel.condition) {
+      payload.condition =
+        rel.condition_type === "parameter"
+          ? normalizeConditionParameter(rel.condition)
+          : String(rel.condition);
+    }
     // The expected boolean only gates `parameter` conditions; it lets a sibling
     // relationship branch on the same parameter resolving to the opposite value.
     if (rel.condition_type === "parameter" && typeof rel.condition_expected === "boolean") {
