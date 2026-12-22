@@ -25,6 +25,7 @@ const KEYS = {
 } as const;
 
 const SCROLL_KEY_PREFIX = "pona-flow.ui.scroll.";
+const CHAT_THREAD_KEY_PREFIX = "pona-flow.ui.chatThread.";
 
 const OPERATIONS: readonly Operation[] = ["create", "read", "update", "delete"];
 
@@ -168,6 +169,19 @@ export const uiPersistence = {
   },
   setScroll(name: string, top: number): void {
     if (Number.isFinite(top)) writeRaw(SCROLL_KEY_PREFIX + name, String(Math.round(top)));
+  },
+
+  /**
+   * Last open chat thread for a space. ``""`` means the user started a blank
+   * thread; ``null`` means nothing was saved yet.
+   */
+  getChatThreadId(spaceId: string): string | null {
+    if (!spaceId.trim()) return null;
+    return readRaw(CHAT_THREAD_KEY_PREFIX + spaceId);
+  },
+  setChatThreadId(spaceId: string, threadId: string | null): void {
+    if (!spaceId.trim()) return;
+    writeRaw(CHAT_THREAD_KEY_PREFIX + spaceId, threadId && threadId.trim() ? threadId : "");
   }
 };
 

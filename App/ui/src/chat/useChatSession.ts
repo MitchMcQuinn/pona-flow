@@ -13,8 +13,10 @@ import {
   warmChatSession
 } from "../services/api";
 import { applyChatIntents, isChatAuthoringKind, preflightChatItems, previewChatIntent } from "@pona-flow/authoring";
+import uiPersistence from "../services/uiPersistence";
 import { followUpPrompt } from "./followUp";
 import { isInsightKind, resolveInsight, visibleCanvasId, type InsightRequest } from "./insight";
+import { chooseThreadToRestore } from "./restoreThread";
 import type { ChatMessage, ChatStackItem, ChatThreadSummary } from "./types";
 
 interface Options {
@@ -44,7 +46,10 @@ export function useChatSession({ spaceId, onApplied, onSpaceCreated }: Options) 
   const warmRef = useRef<{ spaceId: string; promise: Promise<void> } | null>(null);
   const composerFocusedRef = useRef(false);
   const spaceGen = useRef(0);
+  const userActedRef = useRef(false);
+  const spaceIdRef = useRef(spaceId);
   threadIdRef.current = threadId;
+  spaceIdRef.current = spaceId;
   const onAppliedRef = useRef(onApplied);
   const onSpaceCreatedRef = useRef(onSpaceCreated);
   onAppliedRef.current = onApplied;
@@ -54,6 +59,8 @@ export function useChatSession({ spaceId, onApplied, onSpaceCreated }: Options) 
 
   const applyThread = useCallback((thread: Awaited<ReturnType<typeof fetchChatThread>>) => {
     setThreadId(thread.id);
+    threadIdRef.current = thread.id;
+    if (spaceIdRef.current) uiPersistence.setChatThreadId(spaceIdRef.current, thread.id);
     setMessages(thread.messages);
     setStack(thread.stack);
     setActiveStackId(visibleCanvasId(thread.stack, thread.active_stack_item_id));
@@ -83,6 +90,7 @@ export function useChatSession({ spaceId, onApplied, onSpaceCreated }: Options) 
     spaceGen.current += 1;
     threadIdRef.current = null;
     warmRef.current = null;
+    userActedRef.current = false;
     setThreadId(null);
     setMessages([]);
     setStack([]);
@@ -99,8 +107,19 @@ export function useChatSession({ spaceId, onApplied, onSpaceCreated }: Options) 
     }
     let cancelled = false;
     fetchChatThreads(spaceId)
-      .then((rows) => {
-        if (!cancelled) setThreads(rows);
+      .then(async (rows) => {
+        if (cancelled) return;
+        setThreads(rows);
+        if (userActedRef.current || threadIdRef.current) return;
+        const restoreId = chooseThreadToRestore(rows, uiPersistence.getChatThreadId(spaceId));
+        if (!restoreId) return;
+        try {
+          const thread = await fetchChatThread(spaceId, restoreId);
+          if (cancelled || userActedRef.current || threadIdRef.current) return;
+          applyThread(thread);
+        } catch {
+          // The saved thread is gone; leave the chat empty.
+        }
       })
       .catch(() => {
         if (!cancelled) setThreads([]);
@@ -108,12 +127,13 @@ export function useChatSession({ spaceId, onApplied, onSpaceCreated }: Options) 
     return () => {
       cancelled = true;
     };
-  }, [spaceId, warmSession]);
+  }, [spaceId, warmSession, applyThread]);
 
   const send = useCallback(
     async (text: string, options?: { bypassPending?: boolean; hidden?: boolean }) => {
       const content = text.trim();
       if (!spaceId || !content || streaming) return;
+      userActedRef.current = true;
       if (pending && !options?.bypassPending) {
         setQueued(content);
         setDraft("");
@@ -157,6 +177,7 @@ export function useChatSession({ spaceId, onApplied, onSpaceCreated }: Options) 
           if (event.event === "start") {
             threadIdRef.current = event.data.thread_id;
             setThreadId(event.data.thread_id);
+            uiPersistence.setChatThreadId(spaceId, event.data.thread_id);
           } else if (event.event === "text") {
             assistant += event.data.delta;
             const next = assistant;
@@ -260,15 +281,18 @@ export function useChatSession({ spaceId, onApplied, onSpaceCreated }: Options) 
 
   async function openThread(id: string) {
     if (!spaceId) return;
+    userActedRef.current = true;
     setError(null);
     const thread = await fetchChatThread(spaceId, id);
     applyThread(thread);
   }
 
   function newThread() {
+    userActedRef.current = true;
     setThreadId(null);
     threadIdRef.current = null;
     warmRef.current = null;
+    if (spaceId) uiPersistence.setChatThreadId(spaceId, null);
     setMessages([]);
     setStack([]);
     setActiveStackId(null);
