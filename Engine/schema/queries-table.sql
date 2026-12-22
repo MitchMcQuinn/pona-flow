@@ -1,5 +1,5 @@
 -- Catalog table: persisted QUERY / CRUD executor packages (data.db).
--- JSON columns store JSON arrays (see README and Engine/QUERY-package.schema.json crudPackageV2).
+-- JSON columns store JSON arrays (see README and Docs/Example JSON schema/QUERY-package.schema.json crudPackageV2).
 
 CREATE TABLE IF NOT EXISTS queries (
     id TEXT PRIMARY KEY NOT NULL,

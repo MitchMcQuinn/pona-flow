@@ -1,5 +1,5 @@
 -- Catalog table: persisted EXECUTION packages (data.db).
--- package column stores JSON matching Docs/EXECUTION-package.schema.json.
+-- package column stores JSON matching Docs/Example JSON schema/EXECUTION-package.schema.json.
 
 CREATE TABLE IF NOT EXISTS state (
     id TEXT PRIMARY KEY NOT NULL,

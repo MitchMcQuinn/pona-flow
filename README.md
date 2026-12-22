@@ -285,7 +285,7 @@ The spaces table within the SQLite database (located at `data.db`) stores all sp
 
 #### Queries
 
-The `queries` table stores persisted CRUD / QUERY executor packages: Cypher statements, SQLite statements, and parameter definitions as JSON **arrays** in `TEXT` columns (same shapes as `cypher`, `sqlite`, and `parameters` on CRUD package v2 in `Engine/QUERY-package.schema.json`). Policy columns control STEP authoring/runtime access: `kind` (`system`/`user`), `operation` (`create`/`read`/`update`/`delete`), `runtime_enabled` (`0`/`1`), and `author_selectable` (`0`/`1`). Apply the DDL with `sqlite3 data.db < Engine/schema/queries-table.sql` on new databases; existing `data.db` files are migrated automatically when the dev server reads or upserts catalog queries. To seed starter system primitives, run `sqlite3 data.db < Engine/schema/queries-seed-system.sql` (includes concrete STEP, SCHEMA, and INSTANCE starter implementations, plus validator-friendly INSTANCE parameter contracts using schema attributive labels and serialized properties payloads).
+The `queries` table stores persisted CRUD / QUERY executor packages: Cypher statements, SQLite statements, and parameter definitions as JSON **arrays** in `TEXT` columns (same shapes as `cypher`, `sqlite`, and `parameters` on CRUD package v2 in `Docs/Example JSON schema/QUERY-package.schema.json`). Policy columns control STEP authoring/runtime access: `kind` (`system`/`user`), `operation` (`create`/`read`/`update`/`delete`), `runtime_enabled` (`0`/`1`), and `author_selectable` (`0`/`1`). Apply the DDL with `sqlite3 data.db < Engine/schema/queries-table.sql` on new databases; existing `data.db` files are migrated automatically when the dev server reads or upserts catalog queries. To seed starter system primitives, run `sqlite3 data.db < Engine/schema/queries-seed-system.sql` (includes concrete STEP, SCHEMA, and INSTANCE starter implementations, plus validator-friendly INSTANCE parameter contracts using schema attributive labels and serialized properties payloads).
 
 | id          | name               | kind              | operation            | runtime_enabled | author_selectable | cypher                       | sqlite                       | parameters                    |
 | ----------- | ------------------ | ----------------- | -------------------- | --------------- | ----------------- | ---------------------------- | ---------------------------- | ----------------------------- |
@@ -294,7 +294,7 @@ The `queries` table stores persisted CRUD / QUERY executor packages: Cypher stat
 
 #### State
 
-The `state` table stores persisted EXECUTION packages (JSON matching `Docs/EXECUTION-package.schema.json`), a lifecycle status, and an optional run start timestamp. Apply the DDL with `sqlite3 data.db < Engine/schema/state-table.sql` on new databases; the dev server also creates this table automatically on first catalog access if it is missing.
+The `state` table stores persisted EXECUTION packages (JSON matching `Docs/Example JSON schema/EXECUTION-package.schema.json`), a lifecycle status, and an optional run start timestamp. Apply the DDL with `sqlite3 data.db < Engine/schema/state-table.sql` on new databases; the dev server also creates this table automatically on first catalog access if it is missing.
 
 | id  | package                         | status                                      | run_start_date              |
 | --- | ------------------------------- | ------------------------------------------- | --------------------------- |
@@ -318,7 +318,7 @@ The `regex` table stores named validation patterns for SCHEMA property `format` 
 Users can add patterns from the form via **+ ADD PATTERN** (inserts a new row through `/api/db/rows`) or edit rows in the SQLite CRUD editor.
 
 #### Schedules
-The schedule table holds data pertaining to custom trigger events for workflow execution. Each row’s `payload` matches the object accepted under `temporal_properties` in the CRUD package schema (`Engine/CRUD-package.schema.json`, `$defs/temporalProperties`). Below is a table that demonstrates the column labels with the expected types and examples:
+The schedule table holds data pertaining to custom trigger events for workflow execution. Each row’s `payload` is a JSON object of calendar lists: `date`, `time`, `datetime`, `weekday`, `day`, `month`, and `year`. Below is a table that demonstrates the column labels with the expected types and examples:
 
 
 | space_id    | id          | label              | payload                                                                                                              | creation_date               | modified_date               |

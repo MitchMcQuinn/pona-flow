@@ -1,4 +1,4 @@
-// Typed authoring model derived from Docs/QUERY-package.schema.json.
+// Typed authoring model derived from Docs/Example JSON schema/QUERY-package.schema.json.
 // Query/composer types live in @pona-flow/composer; authoring-level types are added here.
 // React-only state (BuilderState, modals, run results) stays in the UI.
 

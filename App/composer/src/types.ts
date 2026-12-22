@@ -1,6 +1,6 @@
 /**
  * Query package schema types for the composer.
- * Derived from Docs/QUERY-package.schema.json.
+ * Derived from Docs/Example JSON schema/QUERY-package.schema.json.
  */
 
 export type Operation = "create" | "read" | "update" | "delete";
@@ -468,7 +468,7 @@ export interface VectorSearchConfig {
  * supplies the rule that ends it, so the shape of the work and how long it runs are
  * chosen separately. Persisted in the queries catalog's own `loop_config` column
  * rather than inside `builder_config`, because the executor reads it — see
- * Docs/EXECUTION-package.schema.json `loop`.
+ * Docs/Example JSON schema/EXECUTION-package.schema.json `loop`.
  */
 export type LoopType = "dag" | "for" | "for_while" | "for_each";
 

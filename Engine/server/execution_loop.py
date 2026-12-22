@@ -36,7 +36,7 @@ DEFAULT_MAX_ITERATIONS = 1000
 # loop cannot occupy a worker indefinitely.
 HARD_MAX_ITERATIONS = 10_000
 
-# Mirrors QUERY-package.schema.json ``returnItem.comparison_operator`` so a loop
+# Mirrors Docs/Example JSON schema/QUERY-package.schema.json ``returnItem.comparison_operator`` so a loop
 # condition offers the same vocabulary as a boolean RETURN projection.
 COMPARISON_OPERATORS = (
     "=",
