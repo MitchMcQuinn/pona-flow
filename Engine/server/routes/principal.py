@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import logging
 import sys
 
 from fastapi import APIRouter, Depends, Request
@@ -19,6 +20,7 @@ from ..http_utils import (
 )
 
 router = APIRouter()
+log = logging.getLogger("pona_flow.auth")
 
 
 @router.get("/api/me")
@@ -106,3 +108,49 @@ async def principals_update(
         raise bad_request("can_create_spaces (boolean) is required")
     with value_400_domain_500():
         return rbac.set_can_create_spaces(principal_id, bool(body.get("can_create_spaces")))
+
+
+@router.post("/api/principals/password")
+async def principals_reset_password(
+    request: Request, admin: Principal = Depends(auth.require_instance_admin)
+):
+    """Instance admin sets a new password for a local account that forgot theirs.
+
+    The local instance has no mail path, so recovery is an admin reset rather than a
+    self-service email. Every session for the target account is revoked. Resetting
+    your own password re-issues this browser's session so the admin stays signed in.
+    """
+    if local_auth.auth_mode() != local_auth.MODE_LOCAL:
+        raise HTTPException(
+            404, "Built-in accounts are disabled on this instance (PONA_FLOW_AUTH_MODE=clerk)."
+        )
+    body = await json_body(request)
+    new_password = body.get("new_password")
+    if not isinstance(new_password, str):
+        raise bad_request("new_password is required")
+    principal_id = str(body.get("principal_id") or "").strip()
+    email = body.get("email")
+    if not principal_id:
+        if not isinstance(email, str) or not email.strip():
+            raise bad_request("principal_id or email is required")
+        try:
+            normalized = local_auth.normalize_email(email)
+        except ValueError as e:
+            raise bad_request(str(e))
+        found = local_auth.find_user_id_by_email(normalized)
+        if found is None:
+            raise HTTPException(404, "No local account exists for that email.")
+        principal_id = found
+    try:
+        local_auth.set_password(principal_id, new_password)
+    except ValueError as e:
+        message = str(e)
+        if "No local credentials" in message:
+            raise HTTPException(404, message)
+        raise bad_request(message)
+    log.info("Instance admin %s reset a local account password.", admin.user_id)
+    if principal_id == admin.user_id:
+        from .auth import _signed_in_response
+
+        return _signed_in_response(request, admin.user_id)
+    return {"ok": True, "principal_id": principal_id}
