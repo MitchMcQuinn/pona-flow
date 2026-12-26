@@ -485,9 +485,24 @@ async function stepIdForLabel(spaceId: string, attributiveLabel: string): Promis
   return match.id;
 }
 
-async function loadPackage(spaceId: string, id: string) {
+async function savedCatalogIds(spaceId: string): Promise<Set<string> | null> {
+  try {
+    const rows = await connector.fetchSavedQueries(spaceId);
+    return new Set(rows.map((row) => String(row.id || "").trim()).filter((id) => id.length > 0));
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * Load a saved catalog package. A chat plan reserves an id before the row exists;
+ * fetching that id answers 404, so skip the lookup until the catalog lists it.
+ */
+async function loadPackage(spaceId: string, id: string, savedIds?: Set<string> | null) {
   const trimmed = id.trim();
   if (!trimmed) return null;
+  const known = savedIds !== undefined ? savedIds : await savedCatalogIds(spaceId);
+  if (known && !known.has(trimmed)) return null;
   try {
     return await connector.fetchQueryPackage(trimmed, spaceId);
   } catch {
@@ -872,13 +887,14 @@ function updateConstraints(payload: Record<string, unknown>): SchemaPropertyCons
 async function operationQuery(
   spaceId: string,
   payload: Record<string, unknown>,
-  batchSchemas: ReadonlyMap<string, SchemaPropertyConstraint[]>
+  batchSchemas: ReadonlyMap<string, SchemaPropertyConstraint[]>,
+  savedIds?: Set<string> | null
 ): Promise<QueryObject> {
   const name = text(payload.name);
   if (!name) throw new Error("name is required");
   assertInstanceCreateShape(payload);
   const existingId = text(payload.id);
-  const stored = existingId ? await loadPackage(spaceId, existingId) : null;
+  const stored = existingId ? await loadPackage(spaceId, existingId, savedIds) : null;
   if (stored && stored.kind !== "sequence") {
     const base = (stored.builder_config as unknown as BuilderConfig | undefined)?.query;
     if (!text(payload.operation) || !text(payload.node_label)) {
@@ -930,6 +946,7 @@ export async function preflightChatItems(spaceId: string, items: ChatIntentItem[
     const label = (node.attributive_label || "").trim();
     if (label) taken.add(label);
   }
+  const savedIds = await savedCatalogIds(spaceId);
   const note = (problem: string) => {
     const line = problem.trim();
     if (!line || problems.length >= PREFLIGHT_LIMIT || problems.includes(line)) return;
@@ -1031,8 +1048,8 @@ export async function preflightChatItems(spaceId: string, items: ChatIntentItem[
         continue;
       }
       const existingId = text(payload.id);
-      const stored = existingId ? await loadPackage(spaceId, existingId) : null;
-      const query = await operationQuery(spaceId, payload, batchSchemas);
+      const stored = existingId ? await loadPackage(spaceId, existingId, savedIds) : null;
+      const query = await operationQuery(spaceId, payload, batchSchemas, savedIds);
       const warnings = await preflight({
         spaceId,
         query,
