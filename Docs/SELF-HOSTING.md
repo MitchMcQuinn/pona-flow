@@ -133,6 +133,9 @@ on purpose; the detail is in this log.
 
 ### Reset an account password
 
+An instance admin can set a new password from **space settings → users**. This instance
+does not send reset email. If the admin is locked out:
+
 ```bash
 docker compose exec pona-flow python tools/reset_password.py you@example.com
 ```

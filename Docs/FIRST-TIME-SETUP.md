@@ -129,7 +129,9 @@ The first time you open the app it shows a setup page; the account you create th
 the instance admin. Later accounts sign up with an email that a space admin has invited
 from the Users panel, or anyone can if `PONA_FLOW_ALLOW_OPEN_SIGNUP=1`.
 
-Forgot the password of a local account: `.venv/bin/python tools/reset_password.py you@example.com`.
+Forgot the password of a local account: an instance admin resets it from **space settings →
+users**. If the admin is locked out, run `.venv/bin/python tools/reset_password.py you@example.com`.
+This instance does not send reset email.
 
 ### Alternative: Clerk
 

@@ -7,6 +7,8 @@ Self-hosted instances should not need a third-party identity provider to sign in
 module is the storage and crypto layer for that path (``PONA_FLOW_AUTH_MODE=local``, the
 default). It knows nothing about FastAPI; ``auth.py`` turns a session cookie into a
 ``Principal`` and ``routes/auth.py`` exposes setup / login / logout / signup.
+Forgotten passwords are recovered by an instance admin (``POST /api/principals/password``)
+or the operator CLI ``tools/reset_password.py``; this instance has no mail path.
 
 What lives here
 ---------------

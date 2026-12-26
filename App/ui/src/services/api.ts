@@ -1845,6 +1845,17 @@ export async function updatePrincipal(
   );
 }
 
+export async function resetPrincipalPassword(
+  principalId: string,
+  newPassword: string
+): Promise<void> {
+  await postJson<unknown>(
+    "/api/principals/password",
+    { principal_id: principalId, new_password: newPassword },
+    "Failed to reset password"
+  );
+}
+
 // ----- Agent API keys -------------------------------------------------------
 
 export interface AgentKey {
