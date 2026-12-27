@@ -206,7 +206,8 @@ your organization uses that.
 **I can't sign in.**  
 Check that you're using the correct instance URL and the email you were invited with. After
 several wrong attempts sign-in pauses for a few minutes. If you've forgotten your password,
-your instance admin can reset it for you (there is no self-service reset email yet).
+open **forgot password?** on the sign-in page. An instance admin sets a new one from
+**space settings → users**. This instance does not send reset email.
 
 **I see a blank page after sign-in.**  
 Try a hard refresh (Ctrl+Shift+R or Cmd+Shift+R). If it persists, your instance may still be

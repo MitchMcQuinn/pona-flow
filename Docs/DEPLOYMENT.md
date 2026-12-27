@@ -97,8 +97,10 @@ invites, and agent keys are identical either way.
 - Unsafe requests (POST/PUT/DELETE) carrying the cookie must be same-origin
   (`Sec-Fetch-Site` / `Origin`), which blocks CSRF. API clients use a `Bearer pfs_...`
   session token or an agent key instead.
-- Password reset: `python tools/reset_password.py <email>` (prompts; revokes that user's
-  sessions). In Docker: `docker compose exec pona-flow python tools/reset_password.py ...`.
+- Password recovery: an instance admin sets a new password from **space settings → users**
+  (`POST /api/principals/password`). There is no reset email. If the admin is locked out:
+  `python tools/reset_password.py <email>` (prompts; revokes that user's sessions). In
+  Docker: `docker compose exec pona-flow python tools/reset_password.py ...`.
 
 ### `clerk`: hosted identity provider
 
@@ -220,7 +222,8 @@ container image.
    `PONA_FLOW_DOMAIN` for a public install.
 3. `docker compose up -d`; confirm `curl -s localhost:8765/healthz?deep=1` is `200`.
 4. Open the URL; the setup page creates the instance admin. Store that password somewhere
-   safe; `tools/reset_password.py` is the recovery path.
+   safe. A forgotten member password is reset from **space settings → users**; if the admin
+   is locked out, `tools/reset_password.py` is the recovery path.
 5. Admin creates spaces (creator becomes space owner) and invites members from the Users
    panel; invitees sign up with the invited email.
 6. Mint agent keys per space (Agents panel) for MCP clients and webhooks.

@@ -7,6 +7,10 @@ versions follow [Semantic Versioning](https://semver.org/).
 
 ### Added
 
+- **Password recovery** on a local instance: the sign-in page explains that an instance
+  admin resets a forgotten password from **space settings → users**. There is no reset
+  email. The operator CLI `tools/reset_password.py` remains the path when the admin is
+  locked out.
 - **Update locally** in Settings → Update. A Docker Compose install pulls and restarts
   the app container from that menu (a small updater service in `docker-compose.yml`
   does the pull). A source checkout fast-forwards to the tracked branch and restarts.

@@ -6,6 +6,7 @@ import {
   fetchSpaceRoles,
   inviteMember,
   removeMember,
+  resetPrincipalPassword,
   updateMember,
   upsertRole,
   type PrincipalRow,
@@ -148,6 +149,7 @@ export function UsersPanel({ spaceId, me, sequences, onClose, embedded = false }
                 roles={roles}
                 sequences={sequences}
                 isSoleOwner={member.isOwner && ownerCount === 1}
+                canResetPassword={isSuperadmin}
                 expanded={expandedMemberId === member.id}
                 onToggleExpand={() =>
                   setExpandedMemberId(expandedMemberId === member.id ? null : member.id)
@@ -167,7 +169,7 @@ export function UsersPanel({ spaceId, me, sequences, onClose, embedded = false }
           onError={setError}
         />
 
-        {isSuperadmin ? <PrincipalsSection principals={principals} /> : null}
+        {isSuperadmin ? <PrincipalsSection principals={principals} onError={setError} /> : null}
       </>
   );
 
@@ -182,12 +184,80 @@ export function UsersPanel({ spaceId, me, sequences, onClose, embedded = false }
   );
 }
 
+function ResetPasswordForm({
+  principalId,
+  email,
+  onDone,
+  onError
+}: {
+  principalId: string;
+  email: string | null;
+  onDone: () => void;
+  onError: (msg: string) => void;
+}) {
+  const [password, setPassword] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [done, setDone] = useState(false);
+
+  async function submit(e: React.FormEvent) {
+    e.preventDefault();
+    if (busy || password.length < 10) return;
+    setBusy(true);
+    try {
+      await resetPrincipalPassword(principalId, password);
+      setPassword("");
+      setDone(true);
+      onDone();
+    } catch (err: unknown) {
+      onError(err instanceof Error ? err.message : "failed to reset password");
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return (
+    <form className="rbacInviteRow" onSubmit={submit} data-testid="reset-password-form">
+      <input
+        type="password"
+        autoComplete="new-password"
+        placeholder="new password (at least 10 characters)"
+        value={password}
+        minLength={10}
+        onChange={(e) => {
+          setPassword(e.target.value);
+          setDone(false);
+        }}
+        data-testid="reset-password-input"
+      />
+      <button
+        className="btnPrimary"
+        type="submit"
+        disabled={busy || password.length < 10}
+        data-testid="reset-password-submit"
+      >
+        {busy ? "saving..." : "set password"}
+      </button>
+      {done ? (
+        <span className="muted" data-testid="reset-password-done">
+          password updated. they can sign in with the new one.
+        </span>
+      ) : (
+        <span className="muted">
+          at least 10 characters
+          {email ? ` for ${email}` : ""}. other sessions for that account are signed out.
+        </span>
+      )}
+    </form>
+  );
+}
+
 function MemberRow({
   spaceId,
   member,
   roles,
   sequences,
   isSoleOwner,
+  canResetPassword,
   expanded,
   onToggleExpand,
   onChanged,
@@ -198,6 +268,7 @@ function MemberRow({
   roles: SpaceRole[];
   sequences: SequenceSummary[];
   isSoleOwner: boolean;
+  canResetPassword: boolean;
   expanded: boolean;
   onToggleExpand: () => void;
   onChanged: () => Promise<void> | void;
@@ -206,6 +277,12 @@ function MemberRow({
   const [draftOverride, setDraftOverride] = useState<RolePermissions | null>(
     member.permissionsOverride
   );
+  const [resetOpen, setResetOpen] = useState(false);
+  const canResetThisMember =
+    canResetPassword &&
+    Boolean(member.principalId) &&
+    member.status !== "pending" &&
+    member.principalType !== "agent";
 
   useEffect(() => {
     setDraftOverride(member.permissionsOverride);
@@ -277,8 +354,25 @@ function MemberRow({
               remove
             </button>
           ) : null}
+          {canResetThisMember ? (
+            <button
+              type="button"
+              data-testid="member-reset-password"
+              onClick={() => setResetOpen((open) => !open)}
+            >
+              {resetOpen ? "cancel reset" : "reset password"}
+            </button>
+          ) : null}
         </div>
       </div>
+      {resetOpen && canResetThisMember && member.principalId ? (
+        <ResetPasswordForm
+          principalId={member.principalId}
+          email={member.email}
+          onDone={() => undefined}
+          onError={onError}
+        />
+      ) : null}
       {expanded && !member.isOwner ? (
           <div className="rbacMemberDetail">
             <label className="rbacCheckRow">
@@ -440,13 +534,21 @@ function RolesSection({
   );
 }
 
-function PrincipalsSection({ principals }: { principals: PrincipalRow[] }) {
+function PrincipalsSection({
+  principals,
+  onError
+}: {
+  principals: PrincipalRow[];
+  onError: (msg: string) => void;
+}) {
+  const [resetId, setResetId] = useState<string | null>(null);
   return (
     <div className="rbacPrincipalsSection">
       <h2 className="navSectionHeader">instance principals</h2>
       <p className="muted rbacSectionHint">
         every account that has signed in to this instance. the “superadmin” badge marks
-        instance administrators; others are ordinary principals.
+        instance administrators; others are ordinary principals. reset a forgotten local
+        password here; this instance does not send reset email.
       </p>
       {principals.length === 0 ? (
         <p className="muted">no principals found.</p>
@@ -462,7 +564,26 @@ function PrincipalsSection({ principals }: { principals: PrincipalRow[] }) {
                     <span className="rbacBadge rbacBadgeOwner">superadmin</span>
                   ) : null}
                 </div>
+                {p.principalType === "user" ? (
+                  <div className="rbacMemberControls">
+                    <button
+                      type="button"
+                      data-testid="principal-reset-password"
+                      onClick={() => setResetId(resetId === p.id ? null : p.id)}
+                    >
+                      {resetId === p.id ? "cancel reset" : "reset password"}
+                    </button>
+                  </div>
+                ) : null}
               </div>
+              {resetId === p.id ? (
+                <ResetPasswordForm
+                  principalId={p.id}
+                  email={p.email}
+                  onDone={() => undefined}
+                  onError={onError}
+                />
+              ) : null}
             </li>
           ))}
         </ul>

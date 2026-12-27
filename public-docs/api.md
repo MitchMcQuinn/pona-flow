@@ -94,6 +94,8 @@ Authorization: Bearer <clerk-session-jwt>
 
 `POST /api/auth/login` answers `404` in Clerk mode.
 
+A forgotten local password is recovered by an instance admin: `POST /api/principals/password` with `principal_id` or `email` and `new_password`. The call requires an instance-admin session, revokes the target account's sessions, and answers `404` in Clerk mode. There is no reset-email route.
+
 ### 3.2 Agent API key
 
 Sequence discovery, sequence runs, the runtime MCP gateway, and the authoring routes in [section 7](#7-authoring-http-api) accept an agent key. Present it as either header:
