@@ -1,5 +1,6 @@
 import { Fragment, useEffect, useMemo, useState } from "react";
 import {
+  downloadInstanceExport,
   factoryResetInstance,
   fetchSpaceRecord,
   resetSpaceData,
@@ -226,6 +227,9 @@ export function SpaceConfigPanel({
   const [resetKind, setResetKind] = useState<null | "space" | "instance">(null);
   const [resetSaving, setResetSaving] = useState(false);
   const [resetError, setResetError] = useState<string | null>(null);
+  const [exportBusy, setExportBusy] = useState(false);
+  const [exportError, setExportError] = useState<string | null>(null);
+  const [exportNote, setExportNote] = useState<string | null>(null);
 
   const canManageSpace = Boolean(permissions?.manageSpace || me?.isSuperadmin);
   const manageTabs: SpaceConfigTab[] = ["chat", "users", "agents", "credentials", "embeddings", "templates"];
@@ -516,6 +520,43 @@ export function SpaceConfigPanel({
               </button>
             </div>
             {me?.isSuperadmin ? <TabChromeSettings /> : null}
+            {me?.isSuperadmin ? (
+              <div className="spaceResetCard" data-testid="instance-download-card">
+                <h3>download instance</h3>
+                <p className="muted">
+                  download the catalog, each space&apos;s SQLite payloads, and the local graph
+                  (a Neo4j dump when possible, otherwise a store copy or a live Bolt export). use
+                  this to move Hosted Basic data. remote Aura graphs are not included — export
+                  those from the Aura console. space &quot;backup everything&quot; is a smaller
+                  JSON export of one space.
+                </p>
+                {exportError ? <p className="errorText">{exportError}</p> : null}
+                {exportNote ? <p className="muted">{exportNote}</p> : null}
+                <div className="spaceResetActions">
+                  <button
+                    type="button"
+                    className="btnPrimary"
+                    data-testid="instance-download-btn"
+                    disabled={exportBusy}
+                    onClick={() => {
+                      setExportBusy(true);
+                      setExportError(null);
+                      setExportNote(null);
+                      void downloadInstanceExport()
+                        .then(() => setExportNote("download started."))
+                        .catch((caught: unknown) => {
+                          setExportError(
+                            caught instanceof Error ? caught.message : "download failed"
+                          );
+                        })
+                        .finally(() => setExportBusy(false));
+                    }}
+                  >
+                    {exportBusy ? "preparing…" : "download instance"}
+                  </button>
+                </div>
+              </div>
+            ) : null}
             {canManageSpace && spaceId ? (
               <div className="spaceResetCard">
                 <h3>reset</h3>
