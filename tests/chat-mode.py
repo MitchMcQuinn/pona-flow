@@ -41,6 +41,8 @@ class ChatModeTest(unittest.TestCase):
                 "SUPERADMIN_EMAIL": "",
                 "SUPERADMIN_CLERK_ID": "",
                 "PONA_FLOW_CHAT_API_KEY": "",
+                # First-run chat setup stores the provider key as a space credential.
+                "PONA_FLOW_CREDENTIAL_BACKEND": "local",
             },
             clear=False,
         )
@@ -95,13 +97,47 @@ class ChatModeTest(unittest.TestCase):
         self.assertEqual(rejected.status_code, 400)
 
     def test_turn_without_a_model_is_rejected(self) -> None:
+        status = self.client.get(f"/api/spaces/{self.space_id}/chat-model")
+        self.assertEqual(status.status_code, 200, status.text)
+        self.assertFalse(status.json()["ready"])
+        self.assertFalse(status.json()["platform_configured"])
         response = self.client.post(
             f"/api/spaces/{self.space_id}/chat/turns",
             json={"content": "hello"},
             headers={"Origin": self.BASE},
         )
         self.assertEqual(response.status_code, 400, response.text)
-        self.assertIn("not configured", response.json()["error"])
+        error = response.json()["error"]
+        self.assertIn("not configured", error)
+        self.assertIn("Add a provider API key in chat", error)
+
+    def test_saving_a_provider_key_makes_chat_ready(self) -> None:
+        saved = self.client.post(
+            f"/api/spaces/{self.space_id}/chat-model",
+            json={
+                "planner": {
+                    "provider": "gemini",
+                    "model": "",
+                    "credential_name": "CHAT_MODEL",
+                    "local_llm_base_url": "http://127.0.0.1:8000",
+                    "local_llm_config_id": "",
+                    "max_rounds": 16,
+                },
+                "planner_api_key": "test-gemini-key",
+            },
+            headers={"Origin": self.BASE},
+        )
+        self.assertEqual(saved.status_code, 200, saved.text)
+        body = saved.json()
+        self.assertTrue(body["ready"])
+        self.assertEqual(body["provider"], "gemini")
+        self.assertEqual(body["credential_name"], "CHAT_MODEL")
+        again = self.client.get(f"/api/spaces/{self.space_id}/chat-model")
+        self.assertEqual(again.status_code, 200, again.text)
+        self.assertTrue(again.json()["ready"])
+        resolved = chat_models.resolve_model(self.space_id, "planner")
+        self.assertEqual(resolved[0]["provider"], "gemini")
+        self.assertEqual(resolved[1], "test-gemini-key")
 
     def test_validation_failure_writes_nothing(self) -> None:
         before = {row["id"] for row in self.client.get("/api/spaces").json()["spaces"]}

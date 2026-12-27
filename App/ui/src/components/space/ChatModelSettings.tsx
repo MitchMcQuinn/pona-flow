@@ -209,7 +209,9 @@ function RoleFields({
       </label>
       {role.provider === "platform" ? (
         <p className="muted">
-          {platformConfigured ? "the server has a platform key." : "the server has no PONA_FLOW_CHAT_API_KEY yet."}
+          {platformConfigured
+            ? "the server has a platform key."
+            : "the server has no PONA_FLOW_CHAT_API_KEY yet. pick Gemini, OpenAI, or Anthropic and paste a key, or add one in chat."}
         </p>
       ) : null}
       {role.provider !== "local_llm" ? (

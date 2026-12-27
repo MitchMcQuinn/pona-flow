@@ -1,4 +1,5 @@
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
+import { ChatModelSetup } from "./ChatModelSetup";
 import { acceptBlockingProblems, inputProblemBlocksAccept, isFollowUp } from "./followUp";
 import { Markdown } from "./Markdown";
 import type { ChatMessage, ChatThreadSummary } from "./types";
@@ -39,6 +40,11 @@ interface ChatColumnProps {
   onReject: () => void;
   acceptBlocked?: string | null;
   onClearQueue: () => void;
+  /** Space has no usable chat model yet; show the first-run key form. */
+  needsModelSetup?: boolean;
+  spaceId?: string | null;
+  canManageModel?: boolean;
+  onModelReady?: () => void;
 }
 
 export function ChatColumn({
@@ -61,7 +67,11 @@ export function ChatColumn({
   onAccept,
   onReject,
   acceptBlocked = null,
-  onClearQueue
+  onClearQueue,
+  needsModelSetup = false,
+  spaceId = null,
+  canManageModel = false,
+  onModelReady
 }: ChatColumnProps) {
   const [drawerOpen, setDrawerOpen] = useState(false);
   const transcriptRef = useRef<HTMLDivElement>(null);
@@ -313,7 +323,7 @@ export function ChatColumn({
             </span>
           </p>
         ) : null}
-        {error ? <p className="errorText">{error}</p> : null}
+        {error && !needsModelSetup ? <p className="errorText">{error}</p> : null}
         </div>
       </div>
       {queued ? (
@@ -324,32 +334,36 @@ export function ChatColumn({
           </button>
         </div>
       ) : null}
-      <form
-        className="chatComposer"
-        onSubmit={(event) => {
-          event.preventDefault();
-          onSend();
-        }}
-      >
-        <textarea
-          value={draft}
-          rows={3}
-          placeholder="message"
-          aria-label="message"
-          onFocus={() => onComposerFocus(true)}
-          onBlur={() => onComposerFocus(false)}
-          onChange={(event) => onDraft(event.target.value)}
-          onKeyDown={(event) => {
-            if (event.key === "Enter" && !event.shiftKey) {
-              event.preventDefault();
-              onSend();
-            }
+      {needsModelSetup && spaceId ? (
+        <ChatModelSetup spaceId={spaceId} canManage={canManageModel} onReady={() => onModelReady?.()} />
+      ) : (
+        <form
+          className="chatComposer"
+          onSubmit={(event) => {
+            event.preventDefault();
+            onSend();
           }}
-        />
-        <button type="submit" className="btnPrimary" disabled={streaming || !draft.trim()}>
-          send
-        </button>
-      </form>
+        >
+          <textarea
+            value={draft}
+            rows={3}
+            placeholder="message"
+            aria-label="message"
+            onFocus={() => onComposerFocus(true)}
+            onBlur={() => onComposerFocus(false)}
+            onChange={(event) => onDraft(event.target.value)}
+            onKeyDown={(event) => {
+              if (event.key === "Enter" && !event.shiftKey) {
+                event.preventDefault();
+                onSend();
+              }
+            }}
+          />
+          <button type="submit" className="btnPrimary" disabled={streaming || !draft.trim()}>
+            send
+          </button>
+        </form>
+      )}
     </section>
   );
 }

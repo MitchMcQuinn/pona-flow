@@ -7,6 +7,11 @@ versions follow [Semantic Versioning](https://semver.org/).
 
 ### Added
 
+- **First-run chat model setup.** When a space has no usable chat model, chat mode
+  shows an inline form to pick Gemini, OpenAI, or Anthropic and paste an API key,
+  instead of a dead error that only pointed at classic space settings. `GET/POST
+  /api/spaces/{id}/chat-model` now includes `ready`. Non-admins see a short note to
+  ask a space admin.
 - **Update locally** in Settings → Update. A Docker Compose install pulls and restarts
   the app container from that menu (a small updater service in `docker-compose.yml`
   does the pull). A source checkout fast-forwards to the tracked branch and restarts.

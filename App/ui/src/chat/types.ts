@@ -103,6 +103,8 @@ export interface ChatModelSettings extends ChatModelRole {
   surface: ChatModelRole | null;
   builder: ChatModelRole | null;
   platform_configured?: boolean;
+  /** False until this space can start a chat turn (platform key or provider credential). */
+  ready?: boolean;
 }
 
 export type ChatStreamEvent =
