@@ -1,0 +1,62 @@
+{
+  "space": "public-docs",
+  "description": "Visitor-facing pona flow documentation, stored as a small topic graph.",
+  "topics": [
+    {
+      "id": "what-it-is",
+      "title": "What pona flow is",
+      "summary": "A private workspace where meaning, records, and the work that acts on them live together.",
+      "related": ["when-a-graph-helps", "when-it-is-not", "three-ideas", "getting-started"],
+      "body": "pona flow is a **private workspace** for work that cannot move until several things line up: a record, the rules that cover it, a person or a service, and a fact that may arrive later.\n\nMost teams keep those pieces in different tools. Policy sits in a wiki. Records sit in a spreadsheet or a CRM. The next action sits in a workflow app. Search finds paragraphs that *sound like* the case. An agent then reconstructs a story those systems never shared.\n\npona flow is one room for that story:\n\n- **Types** say what things mean, and which rules they carry.\n- **Records** are the actual people, cases, pages, or accounts.\n- **Sequences** are the work that reads, writes, calls out, waits, and branches.\n\nPeople run those sequences from a dashboard. Agents run the *same* sequences as tools. Your organization gets its own copy. Data is not mixed with anyone else's.\n\nIt is not a chatbot on top of a wiki, and it is not a generic automation canvas. It is a graph you can inspect, edit, and run."
+    },
+    {
+      "id": "when-a-graph-helps",
+      "title": "When a graph helps",
+      "summary": "Use a graph when the next action depends on linked records, inherited rules, or something still missing.",
+      "related": ["when-it-is-not", "what-it-is", "three-ideas"],
+      "body": "A graph earns its keep when **the next action depends on how things connect**, not only on a field or a similar paragraph.\n\nTypical tells:\n\n- A contractor is both a person and a vendor, and the rules come from both types.\n- Clearing a case means walking from the person to the company to the agreement to the missing form.\n- A support answer is wrong if it used a similar ticket and missed the linked plan, parent account, or policy.\n- Changing a rule should update every record of that type, not a hunt through templates and spreadsheets.\n- An agent should show *why* a record was in context — a defined link — not only that the text was nearby.\n\nHow this differs from tools people already have:\n\n- **Wiki / docs.** Good at prose. Blind to whether a *record* is governed by that prose.\n- **CRM / spreadsheets.** Good at rows. Weak at inherited rules and walks of unknown length.\n- **Zapier / n8n / Make.** Good at triggers. A field is just a field; domain meaning lives elsewhere.\n- **Vector search / RAG.** Good at \"what sounds like this.\" Blind to \"what is connected, and by what rule.\"\n- **Agent frameworks in code.** Good at orchestration. The decision path is not something operators can edit as data.\n\npona flow still has text search. Similarity is not asked to stand in for a link."
+    },
+    {
+      "id": "when-it-is-not",
+      "title": "When pona flow is not the right tool",
+      "summary": "Skip it when a document, a single table, a chatbot, or a warehouse is actually the job.",
+      "related": ["when-a-graph-helps", "what-it-is", "getting-started"],
+      "body": "pona flow is a worse default than simpler tools in a few honest cases. Say this plainly if it matches what the visitor needs.\n\n**A document editor or wiki is enough** when the work is writing and reading pages, with no records that must obey those pages.\n\n**A spreadsheet or one database table is enough** when there is one list, no inherited types, and no walk from this row to another kind of thing to decide what happens next.\n\n**A generic chatbot or helpdesk search is enough** when answers may be similar paragraphs and nobody has to defend *which* linked facts were used.\n\n**A workflow tool alone is enough** when every step is \"when this field changes, call that API,\" and the fields do not carry domain meaning that people also need to edit.\n\n**A warehouse or BI tool is the right place** for historical reporting across large tables. pona flow is for the live case in front of you.\n\nIf their pain is \"the agent guessed, the workflow guessed, and the system of record never saw either one,\" they are in the fit. If their pain is \"we need a nicer CMS\" or \"we need ChatGPT on our PDF folder,\" they should stay with those tools.\n\nWhen it *is* a fit, Get started is the next step. There is no shared public demo: each instance has its own graph."
+    },
+    {
+      "id": "three-ideas",
+      "title": "Three ideas: types, records, work",
+      "summary": "Schema is the rulebook. Instances are the chart. Sequences are the checklist.",
+      "related": ["what-it-is", "people-and-agents", "when-a-graph-helps"],
+      "body": "Everything in pona flow is one of three kinds of thing. Each kind only links to itself.\n\n**Types (schema)** are the rulebook. A contractor can be both a person and a vendor. \"High-value\" can require legal review. Change the rule on the type, and records of that type inherit it. You do not paste the policy into a thousand rows.\n\n**Records (instances)** are the chart. This person bills through this company. This company holds this agreement. Asking \"who is behind this invoice?\" is a walk along those links, including links you did not know the length of when you asked.\n\n**Work (sequences)** is the checklist. Find the person. Check the rule. Call a screening service. Ask legal. Wait for the tax form. A sequence is simply the name of the first step. Humans start it from a dashboard. Agents start the same work as a tool.\n\nLinks stay in their lane: types point at types, records at records, steps at steps. The run is what brings the three into the same hour. When something is missing, the run can pause and name what it still needs, instead of stuffing a guess into a prompt."
+    },
+    {
+      "id": "people-and-agents",
+      "title": "People and agents share the same work",
+      "summary": "Humans run sequences from the dashboard. Agents run those sequences as tools. The record of what happened stays with the work.",
+      "related": ["three-ideas", "what-it-is", "your-data"],
+      "body": "The expensive part of mixed human-and-AI work is usually not the model. It is rebuilding context the tools do not share, then being unable to show the path later.\n\nIn pona flow:\n\n- A person runs a sequence from the workspace.\n- An agent runs the **same** sequence through MCP or a webhook, with a key that only allows what its role allows.\n- If a form, an approval, or an outside document is missing, the run can wait and resume. It keeps a handle.\n- The types and records the run used are in the same graph, so you can see why a step happened.\n\nThat is the difference from \"an agent with tools\" in front of a pile of docs. The tools are the organization's sequences. The context is the neighborhood of the record, not the nearest paragraph.\n\nAgents do not replace setup. Someone still names the types, the records, and the checklist. The built-in chat can help draft that inside an instance once you have one."
+    },
+    {
+      "id": "editions",
+      "title": "Editions",
+      "summary": "Local and self-hosted you run. Hosted Basic we run. Sandbox is a short preview on your own graph. Business is not available yet.",
+      "related": ["getting-started", "your-data", "what-it-is"],
+      "body": "Get started walks through the edition. Do not quote a dollar amount; Hosted Basic shows its price on the form.\n\n- **Local.** Fork the GitHub repo and run it yourself. Support is priced separately.\n- **Self-hosted.** Your Fly.io account and your Neo4j Aura database. Get started creates the Fly app. You need an org token from `fly tokens create org`, pasted alone. An app deploy token is optional if the app already exists. Aura Free's database user is the instance id in the URI, not `neo4j`. Aura Pro's user is `neo4j`. Support is priced separately.\n- **Hosted Basic.** We run pona flow and Neo4j Community on a virtual machine after you subscribe. You can download your data and move it.\n- **Hosted Business.** The same with Neo4j Aura. Coming soon. Do not offer it as available.\n- **Sandbox.** The code `sandbox` starts a 7-day preview on your own graph. It is not a shared demo.\n- A **VIP code** is one-time and provisions hosting without a subscription. Do not invent a code.\n\nThere is no shared public playground. Each instance has its own graph."
+    },
+    {
+      "id": "getting-started",
+      "title": "Getting started",
+      "summary": "When the work is a fit, click Get started on the guide. There is no shared demo.",
+      "related": ["editions", "when-it-is-not", "your-data", "what-it-is"],
+      "body": "If pona flow matches the work — connected records, inherited rules, a checklist people and agents should share — the next step is **Get started** on the guide, not another round of abstract questions.\n\nWhat that button does:\n\n1. You create an account (email verification is required).\n2. You pick an edition: local, self-hosted, hosted, or sandbox.\n3. Self-hosted asks for your Fly token and Aura database. Hosted asks you to subscribe. Sandbox asks for the code `sandbox`. Local points you at the repo.\n4. You get a URL for *your* instance. Sign in there, create a space, and start with types, a few records, and one sequence.\n\nIf they are still unsure, stay with the fit questions. Do not pressure a wiki-only or one-spreadsheet team onto a graph.\n\nOperator install, backups, and MCP details live in the GitHub repository, not in this public guide."
+    },
+    {
+      "id": "your-data",
+      "title": "Your data",
+      "summary": "Each instance is private. You can export a space. Hosted Basic can be moved later.",
+      "related": ["editions", "getting-started", "people-and-agents"],
+      "body": "pona flow is not a multi-tenant bucket of everyone's records. Each instance is a dedicated copy of the app and its database.\n\n- **Spaces** are separate environments inside an instance (a project, a department, a client).\n- **Backup everything** on a space downloads that space as JSON you can import again.\n- Hosted Basic is built so you can take your data and run elsewhere later.\n- Technical backup of the whole instance (catalog plus graph dump) is documented in the GitHub repo for operators.\n\nDo not promise a legal review, a specific retention policy, or a shared demo dataset. If they need those in writing, that is a conversation after they have an instance, not something the guide should invent."
+    }
+  ]
+}

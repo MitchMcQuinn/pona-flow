@@ -4,7 +4,7 @@ A runtime where **domain types, records, and workflows** share one graph. Humans
 
 [![CI](https://github.com/MitchMcQuinn/pona-flow/actions/workflows/ci.yml/badge.svg)](https://github.com/MitchMcQuinn/pona-flow/actions/workflows/ci.yml)
 
-The public front door is the guide chat at [https://mitchmcquinn.github.io/pona-flow/](https://mitchmcquinn.github.io/pona-flow/).
+The public front door is the guide chat at [https://mitchmcquinn.github.io/pona-flow/](https://mitchmcquinn.github.io/pona-flow/). Visitor-facing documentation is the topic graph in [`Docs/public/`](Docs/public/), also served as `docs.html` next to the guide (small **docs** link in the footer). The guide chat looks those topics up. Operator and API docs stay in [`Docs/`](Docs/) and [`public-docs/`](public-docs/).
 
 ## Editions
 

@@ -258,6 +258,9 @@ App/js/data-db-editor.js
 # Docs/code-execution/). Never commit user code if this folder still exists.
 /resources/
 
+# Generated copy of Docs/public/catalog.json for the GitHub Pages docs page
+App/ui/public/docs-catalog.json
+
 # Cypress E2E artifacts and local credentials
 App/ui/cypress/videos/
 App/ui/cypress/screenshots/

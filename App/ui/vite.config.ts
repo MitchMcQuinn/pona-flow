@@ -1,9 +1,19 @@
+import fs from "node:fs";
 import path from "path";
 import { fileURLToPath } from "url";
 import { defineConfig } from "vite";
 import react from "@vitejs/plugin-react";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
+
+function syncDocsCatalog() {
+  const src = path.resolve(__dirname, "../../Docs/public/catalog.json");
+  const destDir = path.resolve(__dirname, "public");
+  fs.mkdirSync(destDir, { recursive: true });
+  fs.copyFileSync(src, path.join(destDir, "docs-catalog.json"));
+}
+
+syncDocsCatalog();
 
 export default defineConfig(({ mode }) => {
   const apiProxy = process.env.VITE_API_PROXY || "http://127.0.0.1:8765";
@@ -17,7 +27,8 @@ export default defineConfig(({ mode }) => {
       rollupOptions: {
         input: {
           main: path.resolve(__dirname, "index.html"),
-          guide: path.resolve(__dirname, "guide.html")
+          guide: path.resolve(__dirname, "guide.html"),
+          docs: path.resolve(__dirname, "docs.html")
         }
       }
     },

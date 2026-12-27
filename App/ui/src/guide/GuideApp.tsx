@@ -125,6 +125,9 @@ export function GuideApp() {
               send
             </button>
           </form>
+          <footer className="guideFooter">
+            <a href="./docs.html">docs</a>
+          </footer>
         </section>
       </div>
     </div>

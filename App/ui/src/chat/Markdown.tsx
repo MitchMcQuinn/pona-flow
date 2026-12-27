@@ -140,8 +140,13 @@ function inline(text: string): ReactNode[] {
       const link = /^\[([^\]]+)\]\(([^)\s]+)\)$/.exec(token);
       const href = link ? safeHref(link[2]) : null;
       if (link && href) {
+        const external = /^https?:\/\//i.test(href) || /^mailto:/i.test(href);
         nodes.push(
-          <a key={key++} href={href} target="_blank" rel="noreferrer">
+          <a
+            key={key++}
+            href={href}
+            {...(external ? { target: "_blank", rel: "noreferrer" } : {})}
+          >
             {link[1]}
           </a>
         );
@@ -159,5 +164,7 @@ function safeHref(raw: string): string | null {
   const href = raw.trim();
   if (/^https?:\/\//i.test(href)) return href;
   if (/^mailto:/i.test(href)) return href;
+  if (/^#[A-Za-z][\w-]*$/.test(href)) return href;
+  if (/^\.\/[\w.-]+$/.test(href)) return href;
   return null;
 }
