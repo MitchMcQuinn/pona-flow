@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState, type DragEvent, type ReactNode } from "react";
+import { Fragment, useEffect, useMemo, useRef, useState, type DragEvent, type ReactNode } from "react";
 import {
   UNGROUPED_LABEL,
   buildNavGroups,
@@ -619,9 +619,11 @@ export function GroupedNav<T extends GroupableNavItem>({
         onDragOver={(e) => drag.onContainerDragOver(e)}
         onDrop={(e) => drag.onContainerDrop(groupTitle, e)}
       >
-        {listItems.map((item) =>
-          renderItem(item, { drag, reorder, selected: item.id === selectedId })
-        )}
+        {listItems.map((item) => (
+          <Fragment key={item.id}>
+            {renderItem(item, { drag, reorder, selected: item.id === selectedId })}
+          </Fragment>
+        ))}
       </ul>
     );
   }
